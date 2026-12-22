@@ -7,16 +7,17 @@
 </p>
 
 <p>
-  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-blue.svg" />
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg" />
-  <img alt="Pi Roam Plugin" src="https://img.shields.io/badge/Pi%20Roam-v1.10%2B%20Plugin-orange.svg" />
+  <a href="https://github.com/itsaxon/pi-roam-tailscale/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/itsaxon/pi-roam-tailscale/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="https://github.com/itsaxon/pi-roam-tailscale/releases/latest"><img alt="Version" src="https://img.shields.io/badge/version-1.1.0-blue.svg" /></a>
+  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg" /></a>
+  <a href="https://github.com/earendil-works/pi"><img alt="Pi Roam Plugin" src="https://img.shields.io/badge/Pi%20Roam-v1.10%2B%20Plugin-orange.svg" /></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg" />
   <img alt="Zero Runtime Deps" src="https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg" />
 </p>
 
 ---
 
-## 为什么需要这个插件？（对比手动配置 `Public address`）
+## 为什么需要这个插件？（Pi Roam 脱离 Radius 自托管对比）
 
 > **“我直接在终端手动跑一句 `tailscale serve`，再去 Global → Public address 填一下 `.ts.net` 域名，不就能用 Tailscale 访问 Pi Roam 了吗？”**
 
@@ -93,7 +94,7 @@ flowchart LR
 
 ---
 
-## 快速开始（官方原版 Pi Roam，3 步搞定，无需手敲 Tailscale 命令）
+## 在官方 Pi Roam 上安装（macOS / Linux / Windows，3 步搞定）
 
 ### 第 1 步：安装本插件
 
@@ -172,9 +173,9 @@ pi-roam plugin off pi.radius
 
 ---
 
-## 端口转发规则与安全保护
+## AI Agent 端口转发与安全保护机制
 
-在 **Global → Agent tools → Port forwards** 中手动开启，或由 AI Agent 调用 `pi__ports__forwards__open` 自动开启本机端口转发：
+在 **Global → Agent tools → Port forwards** 中手动开启，或由 AI Agent 调用 `pi__ports__forwards__open({ port: 5173 })` 自动开启本机端口转发：
 
 | 模式 | 底层命令 | 允许端口 | 可见范围 |
 | --- | --- | --- | --- |
@@ -225,6 +226,27 @@ pi-roam plugin off pi.radius
   说明本机已有其他服务用了 443 端口；在 **Global → Tailscale** 里把 **HTTPS 端口** 改为空闲端口（如 `9443`）保存后，再打开自动开关即可。
 - **端口转发切换为公网（Public）失败**：
   确认端口为 `8443` 或 `10000`，且 Tailnet ACL 已对该节点启用 Funnel 权限。
+
+---
+
+## 相关生态、官方扩展点与链接
+
+本插件完全基于官方公开的 `@earendil-works/pi-roam/v1*` 扩展接口构建，同时也是一份可直接参考的 Pi Roam 自定义网络载体插件实现：
+
+| Pi Roam 官方扩展点 | 在 `itsaxon.tailscale` 中的作用 |
+| --- | --- |
+| `ForwardCarriers`（`@earendil-works/pi-roam/v1/server/ports`） | 通过 `tailscale serve` / `funnel` 驱动本机 `pi.ports` 与 AI Agent 的 `pi__ports__forwards__*` 工具 |
+| `Http`（`@earendil-works/pi-roam/v1/server`） | 自动将当前设备的 Tailscale MagicDNS 域名与自定义 Serve 端口加入 HTTP 白名单 |
+| `PublicAddresses`（`@earendil-works/pi-roam/v1/server`） | 自动提供 `https://<节点>.<tailnet>.ts.net` 用于扫码登录、邀请链接与复制链接 |
+| `thingServer` + `policy.value`（`@earendil-works/pi-roam/v1/server`） | 提供 `Global → Tailscale` 原生设置项、实时状态与 `pi.json` 声明式配置支持 |
+| `thingPage` + `Translations`（`@earendil-works/pi-roam/v1/web`） | 原生深浅色主题设置界面，内置英文与简体中文（`zh-Hans`）双语文案 |
+
+### 官方项目与相关文档
+- **Pi 与 Pi Roam 官方仓库**：[`earendil-works/pi`](https://github.com/earendil-works/pi)（`apps/roam` 服务端与 `/v1` 插件 SDK）
+- **Pi 官方网站与文档**：[pi.dev](https://pi.dev)
+- **Pi 官方 Discord 社区**：[加入 Discord](https://discord.com/invite/3cU7Bz4UPx)
+- **Tailscale 官方文档**：[Tailscale Serve](https://tailscale.com/kb/1312/serve) · [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) · [MagicDNS](https://tailscale.com/kb/1081/magicdns)
+- **本插件交流与反馈**：[GitHub Discussions](https://github.com/itsaxon/pi-roam-tailscale/discussions) · [Issues](https://github.com/itsaxon/pi-roam-tailscale/issues)
 
 ---
 

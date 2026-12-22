@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest an enhancement for Pi Roam Tailscale integration
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow are you trying to enable with Pi Roam + Tailscale?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: How would you expect this plugin to behave?

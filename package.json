@@ -1,7 +1,7 @@
 {
 	"name": "@itsaxon/pi-roam-tailscale",
 	"version": "1.1.0",
-	"description": "Tailscale ForwardCarrier and zero-CLI HTTPS auto-serve for Pi Roam without Radius.",
+	"description": "Run Pi Roam (earendil-works/pi) self-hosted over Tailscale without Radius — AI agent port forwarding (ForwardCarrier), one-switch HTTPS Auto-Serve & MagicDNS.",
 	"license": "MIT",
 	"author": "itsaxon",
 	"repository": {
@@ -15,11 +15,17 @@
 	"keywords": [
 		"pi-roam",
 		"pi-roam-plugin",
+		"earendil",
+		"pi-agent",
+		"radius-alternative",
 		"tailscale",
 		"tailscale-serve",
 		"tailscale-funnel",
+		"port-forwarding",
+		"forward-carrier",
 		"magicdns",
-		"self-hosted"
+		"self-hosted",
+		"ai-agents"
 	],
 	"type": "module",
 	"exports": {

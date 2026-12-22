@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Show-and-Tell (GitHub Discussions)
+    url: https://github.com/itsaxon/pi-roam-tailscale/discussions
+    about: Ask questions about Tailscale setup, custom HTTPS ports, or self-hosting Pi Roam without Radius.
+  - name: Official Pi & Pi Roam Community (Discord)
+    url: https://discord.com/invite/3cU7Bz4UPx
+    about: General Pi Roam questions unrelated to this Tailscale plugin.

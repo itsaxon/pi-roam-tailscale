@@ -7,16 +7,17 @@ Run [Pi Roam](https://pi.dev) ([`earendil-works/pi`](https://github.com/earendil
 </p>
 
 <p>
-  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-blue.svg" />
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg" />
-  <img alt="Pi Roam Plugin" src="https://img.shields.io/badge/Pi%20Roam-v1.10%2B%20Plugin-orange.svg" />
+  <a href="https://github.com/itsaxon/pi-roam-tailscale/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/itsaxon/pi-roam-tailscale/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="https://github.com/itsaxon/pi-roam-tailscale/releases/latest"><img alt="Version" src="https://img.shields.io/badge/version-1.1.0-blue.svg" /></a>
+  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg" /></a>
+  <a href="https://github.com/earendil-works/pi"><img alt="Pi Roam Plugin" src="https://img.shields.io/badge/Pi%20Roam-v1.10%2B%20Plugin-orange.svg" /></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg" />
   <img alt="Zero Runtime Deps" src="https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg" />
 </p>
 
 ---
 
-## Why This Plugin Exists (vs. Manual `Public address` Setup)
+## Why Use This Plugin? (Self-Hosting Pi Roam Without Radius)
 
 > *"Can't I already reach Pi Roam over Tailscale by running `tailscale serve` manually and pasting my `.ts.net` domain into **Global → Public address**?"*
 
@@ -93,7 +94,7 @@ flowchart LR
 
 ---
 
-## Quick Start (3 Steps on Official Pi Roam — Zero Tailscale CLI Commands!)
+## Install on Official Pi Roam (macOS, Linux & Windows — Zero Tailscale CLI Commands!)
 
 ### Step 1: Install the Plugin
 
@@ -172,9 +173,9 @@ See [`examples/pi.json.example`](./examples/pi.json.example) for a full example 
 
 ---
 
-## Port Forwarding Rules & Safety Guards
+## How AI Agent Port Forwarding Works Over Tailscale
 
-When you or an AI agent opens a port forward on **This device** (`Global → Agent tools → Port forwards` or `pi__ports__forwards__open`):
+When you or an AI agent opens a port forward on **This device** (`Global → Agent tools → Port forwards` or `pi__ports__forwards__open({ port: 5173 })`):
 
 | Mode | Underlying Command | Allowed Ports | Visibility |
 | --- | --- | --- | --- |
@@ -225,6 +226,27 @@ Built-in protections:
   Another app on your host already uses `:443`. In **Global → Tailscale**, set **HTTPS port** to another port (such as `9443`), click **Save**, then enable **Auto-configure Tailscale Serve**.
 - **Funnel fails when toggling a forward to Public**:
   Verify Funnel is enabled in your tailnet ACL policy and the port is `8443` or `10000`.
+
+---
+
+## Official Pi Roam APIs & Ecosystem Links
+
+This plugin is a standalone community extension built strictly on official `@earendil-works/pi-roam/v1*` extension points — it can also serve as a clean reference implementation for building custom Pi Roam network carriers:
+
+| Official Pi Roam Extension Point | Role in `itsaxon.tailscale` |
+| --- | --- |
+| `ForwardCarriers` (`@earendil-works/pi-roam/v1/server/ports`) | Powers `pi.ports` (`This device`) & AI agent `pi__ports__forwards__*` tools via `tailscale serve` / `tailscale funnel` |
+| `Http` (`@earendil-works/pi-roam/v1/server`) | Automatically admits your Tailscale MagicDNS FQDN (and custom Serve port) in Pi Roam's HTTP router |
+| `PublicAddresses` (`@earendil-works/pi-roam/v1/server`) | Supplies `https://<node>.<tailnet>.ts.net` for **Sign in another device**, invite links, and **Copy link** |
+| `thingServer` + `policy.value` (`@earendil-works/pi-roam/v1/server`) | Seeds `Global → Tailscale` (`itsaxon.tailscale.settings`) with reactive live status and declarative `pi.json` support |
+| `thingPage` + `Translations` (`@earendil-works/pi-roam/v1/web`) | Native dark/light Settings UI with built-in English & Simplified Chinese (`zh-Hans`) messages |
+
+### Related Official Projects & Docs
+- **Official Pi & Pi Roam Monorepo**: [`earendil-works/pi`](https://github.com/earendil-works/pi) (`apps/roam` — server, built-in plugins, and `/v1` plugin SDK)
+- **Pi Official Website & Documentation**: [pi.dev](https://pi.dev)
+- **Pi Community Discord**: [Join Discord](https://discord.com/invite/3cU7Bz4UPx)
+- **Tailscale Documentation**: [Tailscale Serve](https://tailscale.com/kb/1312/serve) · [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) · [MagicDNS](https://tailscale.com/kb/1081/magicdns)
+- **Questions & Feedback for this Plugin**: [GitHub Discussions](https://github.com/itsaxon/pi-roam-tailscale/discussions) · [Issues](https://github.com/itsaxon/pi-roam-tailscale/issues)
 
 ---
 

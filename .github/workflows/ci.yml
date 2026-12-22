@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    name: Manifest, Docs & Integrity Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate plugin manifest, package metadata, and README links
+        run: |
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { existsSync, readFileSync } from "node:fs";
+            import { resolve } from "node:path";
+
+            const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+            const manifest = JSON.parse(readFileSync("plugin.json", "utf8"));
+
+            // 1. Version parity & valid third-party namespace
+            assert.equal(manifest.version, pkg.version, "plugin.json and package.json versions must match");
+            assert.ok(!manifest.name.startsWith("pi."), "plugin name must not use reserved pi. prefix");
+            assert.ok(!manifest.name.startsWith("earendil."), "plugin name must not use reserved earendil. prefix");
+            assert.equal(pkg.type, "module", "package.json must be ESM (type: module)");
+            assert.equal(pkg.dependencies, undefined, "host packages must never be listed in dependencies");
+            assert.ok(pkg.peerDependencies?.["@earendil-works/pi-roam"], "must declare @earendil-works/pi-roam peerDependency");
+
+            // 2. README.md H1 matches plugin.json title (required by pi-roam plugin check)
+            const readme = readFileSync("README.md", "utf8");
+            const firstLine = readme.split(/\r?\n/)[0]?.trim();
+            assert.equal(firstLine, `# ${manifest.title}`, `README.md H1 must match plugin.json title ("# ${manifest.title}")`);
+
+            // 3. Verify every relative markdown link/image exists in README.md and README.zh-CN.md
+            const linkRe = /\[[^\]]*\]\((\.[^)#]+)(?:#[^)]*)?\)/g;
+            const hrefRe = /href="(\.[^"#]+)(?:#[^"]*)?"/g;
+            for (const doc of ["README.md", "README.zh-CN.md"]) {
+              const text = readFileSync(doc, "utf8");
+              for (const re of [linkRe, hrefRe]) {
+                for (const m of text.matchAll(re)) {
+                  const target = resolve(m[1]);
+                  assert.ok(existsSync(target), `${doc}: broken relative link ${m[1]}`);
+                }
+              }
+            }
+
+            // 4. Verify all declared package.json files entries exist
+            for (const entry of pkg.files ?? []) {
+              const target = resolve(entry.replace(/\/$/, ""));
+              assert.ok(existsSync(target), `package.json files entry missing: ${entry}`);
+            }
+
+            // 5. Verify example pi.json is valid JSON
+            JSON.parse(readFileSync("examples/pi.json.example", "utf8"));
+
+            console.log("All manifest, metadata, and documentation checks passed.");
+          '

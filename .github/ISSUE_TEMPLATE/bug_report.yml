@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a problem with itsaxon.tailscale on Pi Roam
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS
+        - Linux
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Pi Roam & Tailscale versions
+      placeholder: "e.g. Pi Roam 1.11.0, Tailscale 1.80.0, plugin v1.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue and steps to reproduce. Please redact your real tailnet domain or tokens before posting.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output (`pi-roam plugin list`, `tailscale serve status`)
+      render: shell
