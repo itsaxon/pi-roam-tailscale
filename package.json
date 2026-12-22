@@ -1,0 +1,55 @@
+{
+	"name": "@itsaxon/pi-roam-tailscale",
+	"version": "1.0.0",
+	"description": "Run Pi Roam completely over your private Tailscale tailnet without Radius.",
+	"license": "MIT",
+	"author": "itsaxon",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/itsaxon/pi-roam-tailscale.git"
+	},
+	"homepage": "https://github.com/itsaxon/pi-roam-tailscale#readme",
+	"bugs": {
+		"url": "https://github.com/itsaxon/pi-roam-tailscale/issues"
+	},
+	"keywords": [
+		"pi-roam",
+		"pi-roam-plugin",
+		"tailscale",
+		"tailscale-serve",
+		"tailscale-funnel",
+		"magicdns",
+		"self-hosted"
+	],
+	"type": "module",
+	"files": [
+		"plugin.json",
+		"plugin.ts",
+		"messages.ts",
+		"tailscale-cli.ts",
+		"store.ts",
+		"carrier.ts",
+		"server.ts",
+		"web.tsx",
+		"README.md",
+		"README.zh-CN.md",
+		"CHANGELOG.md",
+		"LICENSE",
+		"assets/",
+		"examples/"
+	],
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.11.0"
+	},
+	"scripts": {
+		"check": "pi-roam plugin check .",
+		"typecheck": "tsc --noEmit",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\""
+	}
+}

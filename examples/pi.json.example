@@ -1,0 +1,23 @@
+{
+	"$schema": "https://pi.dev/schemas/pi.json",
+	"port": 8799,
+	"plugins": {
+		"off": [
+			"pi.radius"
+		],
+		"sources": [
+			"git:github.com/itsaxon/pi-roam-tailscale"
+		]
+	},
+	"kinds": {
+		"pi.backup.backup": {
+			"value": {
+				"enabled": true,
+				"target": {
+					"kind": "folder",
+					"path": "/path/to/your/pi-roam-backups"
+				}
+			}
+		}
+	}
+}
