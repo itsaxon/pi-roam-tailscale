@@ -1,4 +1,5 @@
-// Tailscale CLI wrapper: reads MagicDNS FQDN and Serve status, and opens/closes Tailscale Serve/Funnel proxies.
+// Tailscale CLI wrapper: reads MagicDNS FQDN and Serve status, manages Pi Roam's private HTTPS Serve rule,
+// and opens/closes Tailscale Serve/Funnel port forwards.
 // Injectable runner makes every code path deterministic in unit tests without touching the host's live Tailscale state.
 
 import { execFile } from "node:child_process";
@@ -150,6 +151,28 @@ export async function readServedPorts(
 		ports.set(port, { port, proxy, funnel: funnel[hostPort] === true });
 	}
 	return ports;
+}
+
+/**
+ * Exposes Pi Roam's local HTTP server (`127.0.0.1:<piPort>`) strictly on the private tailnet via `tailscale serve`.
+ * Never uses `tailscale funnel`.
+ */
+export async function openPiServe(
+	servePort: number,
+	piPort: number,
+	run: TailscaleRunner = defaultRunner,
+	signal?: AbortSignal,
+): Promise<void> {
+	await run(["serve", "--bg", `--https=${servePort}`, `http://127.0.0.1:${piPort}`], signal);
+}
+
+/** Removes a private `tailscale serve` HTTPS rule on `<servePort>`. */
+export async function closePiServe(
+	servePort: number,
+	run: TailscaleRunner = defaultRunner,
+	signal?: AbortSignal,
+): Promise<void> {
+	await run(["serve", `--https=${servePort}`, "off"], signal);
 }
 
 /** Opens a Tailscale Serve (private tailnet) or Funnel (public internet) HTTPS proxy to `127.0.0.1:<port>`. */

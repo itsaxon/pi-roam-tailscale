@@ -1,36 +1,62 @@
 // Server facet of `itsaxon.tailscale`:
-// 1. Polls local Tailscale MagicDNS FQDN and Serve rules.
-// 2. Automatically admits the node's Tailscale host in `Http` (`hosts`) so HTTPS requests through `tailscale serve`
-//    pass DNS rebinding checks with zero manual setup.
-// 3. Contributes the Tailscale HTTPS origin to `PublicAddresses` when `pi.public-address` has no manual host names,
-//    so device sign-in QR codes, invite links, and Copy link work seamlessly without Radius.
-// 4. Contributes a `ForwardCarrier` for `ThisDevice` backed by `tailscale serve` / `tailscale funnel`.
+// 1. Serves `TailscaleSettingsKind` (`itsaxon.tailscale.settings`, seeded in Global) with live Tailscale status,
+//    one-switch automatic `tailscale serve` management, custom HTTPS port selection, and `pi.json` policy support.
+// 2. Automatically admits the node's Tailscale MagicDNS host in `Http` (`hosts`).
+// 3. Contributes the Tailscale HTTPS origin to `PublicAddresses` when `pi.public-address` has no manual host names.
+// 4. Contributes a `ForwardCarrier` for `ThisDevice` (`pi.ports`) backed by `tailscale serve` / `tailscale funnel`,
+//    enabling both Web UI port forwards and AI agent `pi__ports__forwards__*` preview links without Radius.
 
 import {
+	arr,
+	BACKGROUND_CONTEXT,
+	bool,
 	contribute,
 	defineFacet,
+	int,
+	isChordError,
+	lit,
 	mapShared,
+	method,
+	nul,
+	obj,
 	reportError,
+	type Static,
+	str,
+	union,
+	until,
 	untilAborted,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import type { Forward, MachineForwards } from "@earendil-works/pi-roam/v1/ports";
 import { type PublicAddressId, PublicAddressKind } from "@earendil-works/pi-roam/v1/public-address";
 import {
+	type Applied,
+	type Converted,
+	type FieldInput,
 	Http,
 	OneThing,
 	PublicAddresses,
 	ServerRuntime,
 	Things,
+	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
 import { forwardOf, tailscaleDeviceCarrier } from "./carrier.ts";
+import { ServePort, TailscaleSettingsKind, TailscaleSnapshot } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tailscalePlugin } from "./plugin.ts";
-import { MAX_FORWARDS, serveForwardsStore, type StoredForward, TailscaleForwardsStore } from "./store.ts";
-import { readTailscaleStatus, type TailscaleStatus } from "./tailscale-cli.ts";
+import { createServeManager, snapshotOf } from "./serve-manager.ts";
+import {
+	MAX_FORWARDS,
+	serveForwardsStore,
+	serveSettingsStore,
+	type StoredForward,
+	TailscaleForwardsStore,
+	TailscaleSettingsStore,
+} from "./store.ts";
+import { readTailscaleStatus, type ServedPort, type TailscaleStatus } from "./tailscale-cli.ts";
 
-/** How often to refresh Tailscale status in the background. */
+/** How often to refresh Tailscale status and reconcile Auto-Serve in the background. */
 const POLL_MS = 30_000;
 
 const INITIAL_STATUS: TailscaleStatus = {
@@ -41,34 +67,201 @@ const INITIAL_STATUS: TailscaleStatus = {
 
 const READY_STATUS: MachineForwards["status"] = { kind: "ready" };
 
+const WireServedPort = obj({ port: int(), proxy: str(), funnel: bool() });
+
+const WireTailscaleStatus = union([
+	obj({
+		kind: lit("ready"),
+		fqdn: str(),
+		piHost: str(),
+		piServePort: union([int(), nul()]),
+		servedPorts: arr(WireServedPort),
+	}),
+	obj({
+		kind: lit("unavailable"),
+		reason: union([lit("cliMissing"), lit("unavailable"), lit("noMagicDns")]),
+		details: str(),
+	}),
+]);
+
+type WireTailscaleStatus = Static<typeof WireTailscaleStatus>;
+
+function toWireStatus(status: TailscaleStatus): WireTailscaleStatus {
+	if (status.kind !== "ready") return status;
+	return {
+		kind: "ready",
+		fqdn: status.fqdn,
+		piHost: status.piHost,
+		piServePort: status.piServePort ?? null,
+		servedPorts: [...status.servedPorts.values()],
+	};
+}
+
+function fromWireStatus(wire: WireTailscaleStatus): TailscaleStatus {
+	if (wire.kind !== "ready") return wire;
+	const servedPorts = new Map<number, ServedPort>();
+	for (const entry of wire.servedPorts) servedPorts.set(entry.port, entry);
+	return {
+		kind: "ready",
+		fqdn: wire.fqdn,
+		piHost: wire.piHost,
+		piServePort: wire.piServePort ?? undefined,
+		servedPorts,
+	};
+}
+
+/** Shared server-side singleton service coordinating Tailscale polling, Auto-Serve, and live status. */
+const TailscaleService = tailscalePlugin.local("service", {
+	version: 1,
+	params: {},
+	members: {
+		status: WireTailscaleStatus,
+		snapshot: TailscaleSnapshot,
+		autoServe: bool(),
+		servePort: ServePort,
+		setAutoServe: method(bool(), TailscaleSnapshot),
+		setServePort: method(ServePort, TailscaleSnapshot),
+		refresh: method(obj({}), TailscaleSnapshot),
+		readLiveStatus: method(obj({}), WireTailscaleStatus),
+	},
+});
+
+const POLICY_FIELDS = { autoServe: bool(), servePort: ServePort };
+const WRITTEN: Applied = { kind: "written" };
+
+function convertField<T>(input: FieldInput | undefined): Converted<T> | undefined {
+	if (input === undefined) return undefined;
+	if (input.kind === "invalid") return { kind: "leftOut", why: input.why };
+	return { kind: "converted", value: input.value as T };
+}
+
+async function applyStep(run: () => Promise<unknown>): Promise<Applied> {
+	try {
+		await run();
+		return WRITTEN;
+	} catch (error) {
+		return {
+			kind: "failed",
+			why: messages.message("policyFailed"),
+			retry: !isChordError(error, "forbidden"),
+		};
+	}
+}
+
 export default defineFacet((host) => {
 	serveForwardsStore(host);
+	serveSettingsStore(host);
 
-	contribute(host, tailscalePlugin.id("runtime"), (self) => {
+	host.serve(TailscaleService, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
-		const store = self.get(TailscaleForwardsStore, {});
-		const things = self.get(Things, {});
-		const publicAddressId = self.get(OneThing, { kind: PublicAddressKind.name }).thing;
+		const settingsStore = self.get(TailscaleSettingsStore, {});
 		const status = self.writable<TailscaleStatus>(INITIAL_STATUS);
-		const manualHosts = self.writable<readonly string[]>([]);
+		const reconcileProblem = self.writable<string | null>(null);
 
 		const piPort = () => runtime.value.listening()?.port;
 
-		const refresh = async (): Promise<TailscaleStatus> => {
-			const next = await readTailscaleStatus(piPort());
+		const refreshStatus = async (signal?: AbortSignal): Promise<TailscaleStatus> => {
+			const next = await readTailscaleStatus(piPort(), undefined, signal);
 			status.set(next);
 			return next;
 		};
 
-		// Refresh status on startup and periodically, and watch `pi.public-address` so we yield `PublicAddresses`
-		// whenever the user configures manual host names there.
+		const manager = createServeManager({
+			settings: {
+				read: () => settingsStore.config.value,
+				save: (patch, ctx) => settingsStore.save(patch, ctx),
+			},
+			piPort,
+			refreshStatus,
+			setReconcileProblem: (problem) => reconcileProblem.set(problem),
+		});
+
 		self.onLive(async (ctx) => {
-			await refresh().catch((error: unknown) => reportError("itsaxon.tailscale: status check", error, ctx));
+			// Wait briefly for initial settings load, then check status and reconcile Auto-Serve if enabled.
+			await until(settingsStore.config, () => true, ctx).catch(() => {});
+			await manager.reconcile(ctx).catch((error: unknown) => reportError("itsaxon.tailscale: status check", error, ctx));
+
 			const timer = setInterval(() => {
-				void refresh().catch((error: unknown) => reportError("itsaxon.tailscale: status poll", error, ctx));
+				void manager.reconcile(ctx).catch((error: unknown) => reportError("itsaxon.tailscale: status poll", error, ctx));
 			}, POLL_MS);
 			timer.unref();
 
+			try {
+				await untilAborted(ctx);
+			} finally {
+				clearInterval(timer);
+			}
+		});
+
+		return {
+			status: self.derive([status], ([now]) => toWireStatus(now)),
+			snapshot: self.derive([status, reconcileProblem], ([now, problem]) => snapshotOf(now, piPort(), problem)),
+			autoServe: self.derive([settingsStore.config], ([s]) => s.autoServe),
+			servePort: self.derive([settingsStore.config], ([s]) => s.servePort),
+			setAutoServe: (enabled, ctx) => manager.setAutoServe(enabled, ctx),
+			setServePort: (port, ctx) => manager.setServePort(port, ctx),
+			refresh: (_args, ctx) => manager.reconcile(ctx),
+			readLiveStatus: async (_args, ctx) => toWireStatus(await refreshStatus(ctx.abortSignal)),
+		};
+	});
+
+	// Seeded Global -> Tailscale settings thing with optional `pi.json` declarative policy support.
+	thingServer(host, TailscaleSettingsKind, {
+		implement: ({ self }) => {
+			const service = self.get(TailscaleService, {});
+			return {
+				autoServe: () => service.autoServe,
+				servePort: () => service.servePort,
+				snapshot: () => service.snapshot,
+				setAutoServe: (enabled, ctx) => service.setAutoServe(enabled, ctx),
+				setServePort: (port, ctx) => service.setServePort(port, ctx),
+				refresh: (args, ctx) => service.refresh(args, ctx),
+			};
+		},
+		policy: {
+			value: {
+				fields: POLICY_FIELDS,
+				convert: async (_id, inputs) => ({
+					...(inputs.autoServe === undefined ? {} : { autoServe: convertField<boolean>(inputs.autoServe) }),
+					...(inputs.servePort === undefined ? {} : { servePort: convertField<number>(inputs.servePort) }),
+				}),
+				read: async (_id, ctx) => {
+					const settingsStore = await ctx.get(TailscaleSettingsStore, {});
+					const current = await until(settingsStore.config, () => true, ctx);
+					return { autoServe: current.autoServe, servePort: current.servePort };
+				},
+				apply: async (_id, values, ctx) => {
+					const service = await ctx.get(TailscaleService, {});
+					const answers: { autoServe?: Applied; servePort?: Applied } = {};
+					if (values.autoServe === false) {
+						answers.autoServe = await applyStep(() => service.setAutoServe(false, ctx));
+					}
+					if (values.servePort !== undefined) {
+						answers.servePort = await applyStep(() => service.setServePort(values.servePort!, ctx));
+					}
+					if (values.autoServe === true) {
+						answers.autoServe = await applyStep(() => service.setAutoServe(true, ctx));
+					}
+					return answers;
+				},
+				messages,
+			},
+			lock: { withholds: [] },
+		},
+	});
+
+	// Host-lifetime contributions: HTTP host admission, PublicAddresses, and This device ForwardCarrier.
+	contribute(host, tailscalePlugin.id("runtime"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		const service = self.get(TailscaleService, {});
+		const store = self.get(TailscaleForwardsStore, {});
+		const things = self.get(Things, {});
+		const publicAddressId = self.get(OneThing, { kind: PublicAddressKind.name }).thing;
+		const manualHosts = self.writable<readonly string[]>([]);
+
+		const piPort = () => runtime.value.listening()?.port;
+
+		self.onLive(async (ctx) => {
 			let stopHosts: (() => void) | undefined;
 			const followManualHosts = async (id: string) => {
 				stopHosts?.();
@@ -113,7 +306,6 @@ export default defineFacet((host) => {
 			try {
 				await untilAborted(ctx);
 			} finally {
-				clearInterval(timer);
 				stopHosts?.();
 				void idWatch.stop();
 			}
@@ -122,17 +314,18 @@ export default defineFacet((host) => {
 		// 1. Admit this node's Tailscale MagicDNS host (and custom serve port if non-443) in Chord HTTP.
 		self.contribute(
 			Http,
-			self.derive([status], ([now]) => {
+			self.derive([service.status, service.autoServe, service.servePort], ([now, autoServe, servePort]) => {
 				if (now.kind !== "ready") return { hosts: [] };
-				const hosts = now.piHost === now.fqdn ? [now.fqdn] : [now.piHost, now.fqdn];
-				return { hosts };
+				const admitted = new Set<string>([now.fqdn, now.piHost]);
+				if (autoServe && servePort !== 443) admitted.add(`${now.fqdn}:${servePort}`);
+				return { hosts: [...admitted] };
 			}),
 		);
 
 		// 2. Supply the Tailscale HTTPS public address unless the user configured explicit hosts in `pi.public-address`.
 		self.contribute(
 			PublicAddresses,
-			self.derive([status, manualHosts], ([now, manual]) => {
+			self.derive([service.status, manualHosts], ([now, manual]) => {
 				if (now.kind !== "ready" || manual.length > 0) return null;
 				return { kind: "host", origin: `https://${now.piHost}` };
 			}),
@@ -144,7 +337,7 @@ export default defineFacet((host) => {
 		let mapper:
 			| { readonly fqdn: string | undefined; readonly map: (rows: readonly StoredForward[]) => Forward[] }
 			| undefined;
-		const forwards = self.derive([stored, status], ([now, state]): MachineForwards => {
+		const forwards = self.derive([stored, service.status], ([now, state]): MachineForwards => {
 			const fqdn = state.kind === "ready" ? state.fqdn : undefined;
 			if (mapper === undefined || mapper.fqdn !== fqdn) {
 				mapper = { fqdn, map: mapShared((row: StoredForward) => forwardOf(row, fqdn)) };
@@ -164,9 +357,15 @@ export default defineFacet((host) => {
 			tailscaleDeviceCarrier({
 				forwards,
 				store,
-				status: () => status.value,
+				status: () => fromWireStatus(service.status.value),
 				piPort,
-				refresh,
+				reservedServePort: () => (service.autoServe.value ? service.servePort.value : undefined),
+				refresh: async () => {
+					const fresh = await readTailscaleStatus(piPort());
+					// Trigger service refresh asynchronously so Settings snapshot stays in sync.
+					void service.readLiveStatus({}, BACKGROUND_CONTEXT).catch(() => {});
+					return fresh;
+				},
 			}),
 		]);
 	});

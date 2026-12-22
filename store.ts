@@ -1,5 +1,6 @@
-// Persistent store of This device's Tailscale port forwards (`TailscaleForwardsStore`).
-// One row per forwarded port, matching Pi Roam's `Forward` contract (`@earendil-works/pi-roam/v1/ports`).
+// Persistent stores of `itsaxon.tailscale`:
+// 1. `TailscaleForwardsStore`: SQLite table of This device's Tailscale port forwards.
+// 2. `TailscaleSettingsStore`: Single persistent document holding Auto-Serve preferences.
 
 import { randomInt } from "node:crypto";
 import {
@@ -21,11 +22,73 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { ForwardId, ForwardName, Opened, Port } from "@earendil-works/pi-roam/v1/ports";
+import { ServePort } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tailscalePlugin } from "./plugin.ts";
 
 /** Maximum simultaneous Tailscale forwards managed by this plugin. */
 export const MAX_FORWARDS = 50;
+
+/** Default HTTPS port used when Auto-Serve is enabled. */
+export const DEFAULT_SERVE_PORT = 443;
+
+/** Stored Auto-Serve preferences. */
+export const StoredSettings = obj({
+	autoServe: bool(),
+	servePort: ServePort,
+	managedServePort: union([ServePort, nul()]),
+});
+
+export type StoredSettings = Static<typeof StoredSettings>;
+
+const SettingsDoc = tailscalePlugin.document("settings", {
+	schema: StoredSettings,
+	version: 1,
+	persist: true,
+	checkpointWhen: () => true,
+	initial: () => ({ autoServe: false, servePort: DEFAULT_SERVE_PORT, managedServePort: null }),
+});
+
+/** Local store contract for Tailscale Auto-Serve settings. */
+export const TailscaleSettingsStore = tailscalePlugin.local("settings-store", {
+	version: 1,
+	params: {},
+	members: {
+		config: StoredSettings,
+		save: method(
+			obj({
+				autoServe: opt(bool()),
+				servePort: opt(ServePort),
+				managedServePort: opt(union([ServePort, nul()])),
+			}),
+			StoredSettings,
+		),
+	},
+});
+
+/** Serves `TailscaleSettingsStore` on `host`. */
+export function serveSettingsStore(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(TailscaleSettingsStore, (_params, self) => {
+		const doc = self.document(SettingsDoc);
+		return {
+			config: doc,
+			save: async (patch, ctx) => {
+				let next: StoredSettings = doc.value;
+				await doc.change((draft) => {
+					if (patch.autoServe !== undefined) draft.autoServe = patch.autoServe;
+					if (patch.servePort !== undefined) draft.servePort = patch.servePort;
+					if (patch.managedServePort !== undefined) draft.managedServePort = patch.managedServePort;
+					next = {
+						autoServe: draft.autoServe,
+						servePort: draft.servePort,
+						managedServePort: draft.managedServePort,
+					};
+				}, ctx);
+				return next;
+			},
+		};
+	});
+}
 
 /** One stored forward row. */
 export const StoredForward = obj({

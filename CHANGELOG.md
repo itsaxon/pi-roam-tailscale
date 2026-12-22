@@ -2,6 +2,15 @@
 
 All notable changes to this plugin are documented in this file.
 
+## [1.1.0] - 2026-12-22
+
+### Added
+- **Global → Tailscale settings screen** (`itsaxon.tailscale.settings`): live status overview of your Tailscale MagicDNS node, Pi Roam HTTPS endpoint (with one-click copy), `This device` port-forward readiness, and embedded **Sign in another device** QR code & link.
+- **One-switch Auto-Serve (`autoServe`)**: toggle automatic private `tailscale serve --bg --https=<port> http://127.0.0.1:<piPort>` directly in Pi Roam Settings — zero terminal commands required, with background self-healing on startup/poll and strict protection against overwriting foreign Serve rules (never uses Funnel for Pi Roam's main endpoint).
+- **Configurable HTTPS port (`servePort`)**: defaults to `443` and supports switching to any free HTTPS port (e.g. `9443`) right from the UI when `443` is already used by another service.
+- **Declarative `pi.json` policy support**: configure `autoServe` and `servePort` under `kinds["itsaxon.tailscale.settings"].value` for headless servers and dotfiles.
+- Expanded unit test suite covering Auto-Serve lifecycle, port migration, foreign rule protection, and background reconciliation.
+
 ## [1.0.0] - 2026-12-22
 
 ### Added

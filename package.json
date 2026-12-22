@@ -1,7 +1,7 @@
 {
 	"name": "@itsaxon/pi-roam-tailscale",
-	"version": "1.0.0",
-	"description": "Run Pi Roam completely over your private Tailscale tailnet without Radius.",
+	"version": "1.1.0",
+	"description": "Tailscale ForwardCarrier and zero-CLI HTTPS auto-serve for Pi Roam without Radius.",
 	"license": "MIT",
 	"author": "itsaxon",
 	"repository": {
@@ -22,14 +22,20 @@
 		"self-hosted"
 	],
 	"type": "module",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
 	"files": [
 		"plugin.json",
 		"plugin.ts",
+		"contract.ts",
 		"messages.ts",
 		"tailscale-cli.ts",
 		"store.ts",
+		"serve-manager.ts",
 		"carrier.ts",
 		"server.ts",
+		"tailscale-settings.tsx",
 		"web.tsx",
 		"README.md",
 		"README.zh-CN.md",

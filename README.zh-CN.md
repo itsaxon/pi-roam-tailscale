@@ -1,12 +1,13 @@
 # Tailscale（Pi Roam 插件）
 
-让 [Pi Roam](https://pi.dev) 完全运行在你私有的 [Tailscale](https://tailscale.com) Tailnet 上，**彻底脱离 Radius 账号**。支持自动放行 MagicDNS 域名、自动提供 HTTPS 公网入口（扫码登录其他设备 / 邀请链接 / 复制链接），以及基于 `tailscale serve` / `tailscale funnel` 的本机端口转发。
+让 [Pi Roam](https://pi.dev)（[`earendil-works/pi`](https://github.com/earendil-works/pi)）100% 运行在你私有的 [Tailscale](https://tailscale.com) Tailnet 上，彻底脱离 Radius —— **补齐脱离 Radius 后唯一缺失的 AI Agent 与本机端口转发能力（`ForwardCarrier`）**，提供 **一键自动配置 HTTPS `tailscale serve` 开关**，并自动完成 MagicDNS 域名放行与手机扫码登录。
 
 <p>
   <a href="./README.md">English</a> | <strong>简体中文</strong>
 </p>
 
 <p>
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-blue.svg" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg" />
   <img alt="Pi Roam Plugin" src="https://img.shields.io/badge/Pi%20Roam-v1.10%2B%20Plugin-orange.svg" />
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg" />
@@ -15,45 +16,70 @@
 
 ---
 
-## 核心特性
+## 为什么需要这个插件？（对比手动配置 `Public address`）
 
-- **无需修改官方源码**：纯第三方 Pi Roam 插件（`itsaxon.tailscale`），仅依赖公开的 `@earendil-works/pi-roam/v1*` 接口，**零第三方运行时依赖**。装完官方原版 Pi Roam 后直接加载即可使用。
-- **自动 HTTP Host 放行**：自动轮询 `tailscale status --json` 与 `tailscale serve status --json`，识别当前设备的 MagicDNS 域名（及自定义的 Serve HTTPS 端口），自动注册到 Pi Roam HTTP 路由白名单，免去手动配置，不再报 `403`。
-- **自动 HTTPS 公共入口**：自动向 Pi Roam 提供 `https://<设备名>.<tailnet>.ts.net`，使**扫码登录其他设备**、**邀请链接**、**复制链接**无需 Radius 即可正常工作；若你在 **Public address** 里手动配置了自定义域名，插件会自动让权，互不冲突。
-- **本机端口转发（`This device`）**：原生实现 Pi Roam `ForwardCarrier`：
-  - **`tailscale serve`（默认私有）**：支持任意端口，仅在你的私有 Tailnet 内通过 HTTPS 访问（如 Vite `5173`、Next.js `3000`）。
-  - **`tailscale funnel`（可选公网）**：支持在 Tailscale Funnel 允许的端口（`8443`、`10000`）一键对外公开 HTTPS 预览。
-- **多重安全防误操作**：自动保护 Pi Roam 自身端口（`8799`）、`443` 端口以及本机已存在的其他外部 `tailscale serve` 规则，绝不覆盖你原有的服务。
-- **中英双语提示**：内置英文与简体中文（`zh-Hans`）界面错误提示。
+> **“我直接在终端手动跑一句 `tailscale serve`，再去 Global → Public address 填一下 `.ts.net` 域名，不就能用 Tailscale 访问 Pi Roam 了吗？”**
 
-## 工作原理
+**如果只打开 Pi Roam 网页本身，手动填确实够用；但只要关掉 Radius，Pi Roam 的端口转发（`pi.ports`）和 AI Agent 自动预览功能就会彻底失效。**
 
-```mermaid
-flowchart LR
-    Client["手机 / 电脑（Tailnet 内）"] -- "HTTPS (443)" --> Serve["tailscale serve"]
-    Serve -- "HTTP (127.0.0.1:8799)" --> Pi["官方 Pi Roam"]
-    Plugin["itsaxon.tailscale 插件"] -- "读取状态 & 管理转发" --> Serve
-    Plugin -- "自动放行 Host + 公共入口 + 端口转发" --> Pi
-```
+在官方 Pi Roam 中，本机（`This device`）的端口转发载体（`pi.ports.carriers`）默认只由 `pi.radius` 插件提供。关闭 Radius 后，你在手机上让 AI Agent 写完一个网页、启动 `localhost:5173`，Agent 调用 `pi__ports__forwards__open({ port: 5173 })` 生成预览卡片时会直接报错不可用。
 
-> **为什么必须通过 `tailscale serve`（HTTPS）访问，而不是直接打开 `http://100.x.x.x:8799`？**
-> Pi Roam 底层路由出于安全校验（防 DNS Rebinding 与 CSRF），要求所有非本机回环（non-loopback）的请求必须匹配 `https://` Origin。使用 `tailscale serve` 可以自动签发可信 HTTPS 证书且仅限 Tailnet 私有访问，同时让 Pi Roam 安全地仅监听 `127.0.0.1:8799`。
+| 能力（在关闭 `pi.radius` 的前提下） | 手动 `tailscale serve` + `Public address` | 使用 `itsaxon.tailscale` 插件 |
+| --- | --- | --- |
+| **AI Agent 自动端口转发预览（`pi__ports__forwards__*`）** | ❌ **完全不可用**（依赖 Radius 载体） | ✅ **原生恢复**：基于 `tailscale serve` / `funnel` |
+| **本机端口转发面板（`Global → Agent tools → Port forwards`）** | ❌ **不可用** | ✅ **任意端口私有 HTTPS** + 可选公网 Funnel（`8443`/`10000`） |
+| 暴露 Pi Roam 私有 Tailscale HTTPS 入口 | 需手敲 `tailscale serve` + 手填域名 | ✅ **`Global → Tailscale` 一键开关**（全程免敲命令行） |
+| 443 被占用时改用自定义端口（如 `9443`） | 需手动改 CLI 并同步修改 `Public address` | ✅ **网页端直接改端口**，自动迁移规则并同步放行 Host |
+| 重启 / Tailscale 重置后的自动恢复 | ❌ 需手动重跑 | ✅ **后台自动保活修复** + 支持 `pi.json` 声明式配置 |
+| 防止误覆盖本机已有其他 `tailscale serve` 服务 | ❌ 全靠人工注意 | ✅ **内置保护锁**：绝不覆盖 Pi 自身端口、`443` 及其他外部规则 |
 
 ---
 
 ## 效果截图
 
-### 1. 作为独立插件在官方 Pi Roam 中启用（无需 Radius）
+### 1. 原生 `Global → Tailscale` 设置页与一键 Auto-Serve 开关
+拨动 **自动配置 Tailscale Serve（Auto-configure Tailscale Serve）** 开关，插件即自动配置并后台保活 `tailscale serve --bg --https=443 http://127.0.0.1:<piPort>`；同一页面直接查看 MagicDNS 状态、一键复制 HTTPS 地址、修改自定义端口以及生成手机扫码登录二维码：
+
+![Global Tailscale 设置页与一键开启 Auto-Serve](./assets/tailscale-settings.png)
+
+### 2. 脱离 Radius 后的本机与 AI Agent 端口转发
+支持任意端口的 Tailnet 私有 HTTPS 转发（如 Vite `:5173`），也支持在 `8443` / `10000` 端口一键开启 Tailscale Funnel 公网预览：
+
+![Port forwards 页面展示私有 Tailscale Serve 与公网 Funnel 转发](./assets/port-forwards.png)
+
+### 3. 通过 Tailscale HTTPS 扫码登录其他设备
+手机在同一 Tailnet 下直接扫码登录，完全不经过 Radius 云中继：
+
+![扫码登录其他设备弹窗展示 Tailscale HTTPS 链接与二维码](./assets/sign-in-device.png)
+
+<details>
+<summary>展开查看更多截图：插件页启用状态 & Public address 自动放行</summary>
+
+#### 作为独立插件在官方 Pi Roam 中启用
 ![在 Pi Roam 插件列表中启用 Tailscale 插件](./assets/plugins-list.png)
 
-### 2. 自动放行 Tailscale MagicDNS 域名（零手动配置）
+#### `Public address` 自动识别并放行 Tailscale MagicDNS 域名
 ![Public address 页面自动显示 Tailscale 放行的域名](./assets/public-address.png)
 
-### 3. 通过 Tailscale HTTPS 扫码登录其他设备 / 复制链接
-![扫码登录其他设备弹窗自动生成 Tailscale HTTPS 链接与二维码](./assets/sign-in-device.png)
+</details>
 
-### 4. 本机端口转发（私有 Tailscale Serve & 公网 Tailscale Funnel）
-![Port forwards 页面同时展示私有 5173 转发与公网 8443 Funnel 转发](./assets/port-forwards.png)
+---
+
+## 工作原理
+
+```mermaid
+flowchart LR
+    Client["手机 / 电脑（Tailnet 内）"] -- "HTTPS (:443 或自定义端口)" --> Serve["tailscale serve"]
+    Client -- "HTTPS (:5173 / :8443)" --> DevServe["tailscale serve / funnel"]
+    Serve -- "HTTP (127.0.0.1:8799)" --> Pi["官方 Pi Roam"]
+    DevServe -- "HTTP (127.0.0.1:5173)" --> App["本地开发服务"]
+    Plugin["itsaxon.tailscale 插件"] -- "一键 Auto-Serve + ForwardCarrier" --> Serve
+    Plugin -- "轮询状态 & 管理转发" --> DevServe
+    Plugin -- "Http 放行 + PublicAddresses + pi.ports 载体" --> Pi
+```
+
+- **无需修改官方源码**：纯第三方 Pi Roam 插件，仅调用公开的 `@earendil-works/pi-roam/v1*` 接口，**零第三方运行时依赖**。装完官方原版 Pi Roam 即可直接使用。
+- **为什么必须走 `tailscale serve`（HTTPS）而不是 `http://100.x.x.x:8799`？** Pi Roam 的 HTTP 安全校验层（防 DNS Rebinding 与 CSRF）要求所有非本机回环 Host 必须匹配 `https://` Origin。`tailscale serve` 在私有 Tailnet 内自动签发可信 HTTPS 证书，同时让 Pi Roam 安全地只监听 `127.0.0.1`。
 
 ---
 
@@ -67,13 +93,9 @@ flowchart LR
 
 ---
 
-## 快速开始（官方原版 Pi Roam，仅需 3 步）
-
-无需拉取 Pi Roam 源码或手动编译，Pi Roam 会在运行时自动加载并编译 TypeScript 插件。
+## 快速开始（官方原版 Pi Roam，3 步搞定，无需手敲 Tailscale 命令）
 
 ### 第 1 步：安装本插件
-
-根据你的系统任选 **方式 A** 或 **方式 B**：
 
 #### 方式 A：直接从 GitHub 一行安装（推荐 macOS / Linux）
 
@@ -81,9 +103,9 @@ flowchart LR
 pi-roam plugin install git:github.com/itsaxon/pi-roam-tailscale
 ```
 
-也可以在网页端操作：打开 **Settings → Plugins → Add plugin**，输入 `git:github.com/itsaxon/pi-roam-tailscale` 并确认安装。
+也可在网页端打开 **Settings → Plugins → Add plugin**，输入 `git:github.com/itsaxon/pi-roam-tailscale` 确认安装。
 
-#### 方式 B：克隆到 Pi Roam 插件目录（全平台通用，强烈推荐 Windows Alpha 用户）
+#### 方式 B：克隆到 Pi Roam 插件目录（全平台通用，推荐 Windows Alpha 用户）
 
 **macOS / Linux：**
 ```bash
@@ -97,10 +119,10 @@ New-Item -ItemType Directory -Force "$HOME\.config\pi\plugins" | Out-Null
 git clone https://github.com/itsaxon/pi-roam-tailscale.git "$HOME\.config\pi\plugins\pi-roam-tailscale"
 ```
 
-放进去后，打开 Pi Roam 网页 **Settings → Plugins** 点一下 **Apply**（或执行 `pi-roam restart`）即可生效。
+放进去后，打开 Pi Roam 网页 **Settings → Plugins** 点一下 **Apply**（或执行 `pi-roam apply`）即可生效。
 
 > **为什么 Windows Alpha 推荐方式 B？**
-> 官方 Windows Alpha 版本目前在使用 `pi-roam plugin install` 暂存插件时会创建目录符号链接（symlink），非管理员/未开开发者模式会报 `EPERM`。而直接克隆到 `$HOME\.config\pi\plugins\` 完全不走符号链接，**未修改的官方原版 Windows Pi Roam 也能零门槛直接加载**。
+> 官方 Windows Alpha 目前在执行 `pi-roam plugin install` 时存在非管理员目录符号链接（`EPERM`）与 `spawn npm ENOENT` 问题。直接克隆到 `$HOME\.config\pi\plugins\` 可彻底绕过这两个问题，未修改的官方原版 Windows Pi Roam 也能零门槛直接加载。
 
 ### 第 2 步：关闭内置的 Radius 插件
 
@@ -110,90 +132,84 @@ pi-roam plugin off pi.radius
 
 或者直接在网页 **Settings → Plugins** 中将 **Radius** 开关关闭。
 
-### 第 3 步：使用 `tailscale serve` 反代本地 Pi Roam
+### 第 3 步：在 `Global → Tailscale` 打开一键开关
 
-在运行 Pi Roam 的主机上执行（如果你修改了 Pi Roam 监听端口，把 `8799` 替换为你的实际端口）：
+1. 在 Pi Roam 左侧栏的 **Global** 下点击 **Tailscale**（如未展开请先点一下 Global 下的「显示全部」）。
+2. 将 **自动配置 Tailscale Serve（Auto-configure Tailscale Serve）** 开关拨到 **开启**。
+   - 如果你的机器上 `443` 端口已被其他服务占用，只需在下方 **HTTPS 端口** 改成空闲端口（例如 `9443`）、点 **保存**，再打开开关即可。
+3. 直接在同一页面下方点击 **在其他设备上登录（Sign in another device）**，用手机扫二维码即可登录！
 
-```bash
-tailscale serve --bg --https=443 http://127.0.0.1:8799
-```
-
-检查规则是否生效：
-
-```bash
-tailscale serve status
-```
-
-现在，在同一 Tailnet 下的任何手机或电脑浏览器中打开 `https://<你的设备名>.<你的tailnet>.ts.net/` 即可直接访问！
+*（如果你习惯自己手动管理 `tailscale serve --bg --https=443 http://127.0.0.1:8799`，保持该开关关闭即可 —— 插件依然会自动检测已有规则、放行域名、提供 HTTPS 公共入口并完整驱动端口转发。）*
 
 > [!WARNING]
 > **切勿对 Pi Roam 主入口端口（`443` / `8799`）开启 `tailscale funnel`！**
-> `tailscale serve` 仅限你已登录的私有 Tailnet 内访问；`tailscale funnel` 会把端口直接暴露到公网，只应用于有明确对外预览需求的端口（`8443` / `10000`）。
-
-#### 如果 443 端口已被其他服务占用
-
-可以改用其他任意空闲 HTTPS 端口（例如 `9443`）：
-
-```bash
-tailscale serve --bg --https=9443 http://127.0.0.1:8799
-```
-
-本插件会自动从 `tailscale serve status --json` 检测到自定义端口，并自动放行与提供 `https://<你的设备名>.<你的tailnet>.ts.net:9443`。
+> 本插件的自动 Serve 功能严格只使用私有 `tailscale serve`（仅限已登录的私有 Tailnet），**绝不会**为 Pi Roam 主入口开启 Funnel。Funnel 只应在 **Port forwards** 中按需用于明确的对外预览端口（`8443` / `10000`）。
 
 ---
 
-## 端口转发说明与安全保护
+## 声明式 `pi.json` 配置（无头服务器 / Dotfiles）
 
-在 Pi Roam 中进入 **Global → Agent tools → Port forwards**（或让 Agent 调用端口转发工具）即可管理本机端口转发：
+`itsaxon.tailscale.settings` 原生支持 Pi Roam 的 `policy.value` 配置机制，无头服务器可直接通过 `pi.json` 开启自动 Serve，无需打开网页点开关：
+
+```json
+{
+  "plugins": {
+    "off": ["pi.radius"],
+    "sources": ["git:github.com/itsaxon/pi-roam-tailscale"]
+  },
+  "kinds": {
+    "itsaxon.tailscale.settings": {
+      "value": {
+        "autoServe": true,
+        "servePort": 443
+      }
+    }
+  }
+}
+```
+
+完整示例（含本地目录备份配置）请见 [`examples/pi.json.example`](./examples/pi.json.example)。
+
+---
+
+## 端口转发规则与安全保护
+
+在 **Global → Agent tools → Port forwards** 中手动开启，或由 AI Agent 调用 `pi__ports__forwards__open` 自动开启本机端口转发：
 
 | 模式 | 底层命令 | 允许端口 | 可见范围 |
 | --- | --- | --- | --- |
 | **私有（默认）** | `tailscale serve --bg --https=<port> http://127.0.0.1:<port>` | 任意空闲端口 | 仅限你的私有 Tailnet（HTTPS） |
 | **公网（Public）** | `tailscale funnel --bg --https=<port> http://127.0.0.1:<port>` | `8443`、`10000` | 公网 HTTPS（需 Tailnet ACL 开启 Funnel） |
 
-内置保护机制：
-- 禁止转发 Pi Roam 自身端口（如 `8799`）。
-- 禁止覆盖 `443` 端口及 Pi Roam 正在使用的 Serve 入口端口。
-- 禁止覆盖本机原本已存在的其他外部 `tailscale serve` 规则。
-- 串行化 CLI 写入队列，避免并发开关端口导致规则竞争冲突。
+内置安全保护：
+- 禁止转发或占用 Pi Roam 自身回环端口（如 `8799`）。
+- 禁止覆盖 `443` 端口及 Pi Roam 正在使用/配置的 Serve 入口端口。
+- 禁止覆盖或关闭本机原本指向其他应用的外部 `tailscale serve` 规则。
+- 所有 `tailscale` CLI 写入操作串行排队，杜绝并发竞争。
 
 ---
 
 ## 脱离 Radius 后的其余配套方案（可选）
 
-关闭 `pi.radius` 后，其余依赖 Radius 的功能在官方原版 Pi Roam 下也可平滑替代：
-
-- **本地目录备份**：在 `pi.json` 中配置 `kinds["pi.backup.backup"]` 开启本地目录自动备份（完整示例见 [`examples/pi.json.example`](./examples/pi.json.example)），再配合 Syncthing、OneDrive、iCloud 或 `restic` 同步到异地。
-- **SSH Hosts（远程机器）**：macOS 与 Linux 官方原版 Pi Roam 已原生支持，直接填写 Tailscale IP 或 MagicDNS 域名即可连接。*（注：Windows 原生 SSH Hosts 仍在上游官方 `ERNDL-1059` 开发计划中。）*
-- **自定义反向代理域名**：如果你有自己的公网域名，只需在 **Global → Public address** 中手动添加，本插件会自动让出 `PublicAddresses`，不会冲突。
-
-完整 `pi.json` 配置参考请见 [`examples/pi.json.example`](./examples/pi.json.example)。
+- **本地目录备份**：在 `pi.json` 中配置 `kinds["pi.backup.backup"]`（见 [`examples/pi.json.example`](./examples/pi.json.example)），再配合 Syncthing、OneDrive、iCloud 或 `restic` 同步到异地。
+- **SSH Hosts（远程机器）**：macOS 与 Linux 官方原版 Pi Roam 已原生支持，直接填 Tailscale IP 或 MagicDNS 域名即可。*（注：Windows 原生 SSH Hosts 仍在上游 `ERNDL-1059` 计划中。）*
+- **自定义反向代理域名**：如你在 **Global → Public address** 中手动添加了自定义域名，本插件会自动让出 `PublicAddresses`，互不冲突。
 
 ---
 
 ## 更新与卸载
 
-### 更新插件
-- **通过方式 A（`plugin install`）安装**：
-  ```bash
-  pi-roam plugin update
-  ```
-- **通过方式 B（`~/.config/pi/plugins/`）安装**：
+### 更新
+- **方式 A（`plugin install`）**：`pi-roam plugin update`
+- **方式 B（`~/.config/pi/plugins/`）**：
   ```bash
   git -C ~/.config/pi/plugins/pi-roam-tailscale pull
   pi-roam apply
   ```
 
-### 卸载插件
-```bash
-# 卸载插件（方式 A）
-pi-roam plugin remove git:github.com/itsaxon/pi-roam-tailscale
-
-# 若使用方式 B，直接删除 ~/.config/pi/plugins/pi-roam-tailscale 目录后执行 `pi-roam apply`
-
-# 移除 Tailscale Serve 代理规则
-tailscale serve --https=443 off
-```
+### 卸载
+1. 在 **Global → Tailscale** 中先将 **自动配置 Tailscale Serve** 开关关闭（插件会自动清理自己创建的 Pi Roam Serve 规则，不会影响其他服务）。
+2. 卸载插件：`pi-roam plugin remove git:github.com/itsaxon/pi-roam-tailscale`（方式 A），或删除 `~/.config/pi/plugins/pi-roam-tailscale` 后执行 `pi-roam apply`（方式 B）。
 
 ---
 
@@ -201,27 +217,27 @@ tailscale serve --https=443 off
 
 - **打开 `.ts.net` 地址报 `403 Forbidden`**：
   1. 执行 `pi-roam plugin list` 确认 `itsaxon.tailscale` 已开启。
-  2. 执行 `tailscale status --json` 确认 `"BackendState": "Running"` 且 `Self.DNSName` 不为空（需在后台开启 MagicDNS）。
-  3. 确认访问的是 `https://`（走 `tailscale serve`），而非明文 `http://`。
+  2. 打开 **Global → Tailscale** 点击 **立即检测**，确认节点域名与 HTTPS 入口均显示正常。
+  3. 确认访问的是 `https://` 而非明文 `http://`。
 - **提示「此设备上无法运行 tailscale 命令」**：
-  确认 `tailscale` 可执行文件在启动 `pi-roam` 进程的 `PATH` 环境变量中（macOS App Store / 独立版用户请确保命令行 `tailscale` 已正确链接）。
+  确保 `tailscale` 在启动 `pi-roam` 进程的 `PATH` 中（macOS 用户请确认已链接 `tailscale` 命令行工具）。
+- **提示「端口 443 已被其他 Tailscale Serve 规则占用」**：
+  说明本机已有其他服务用了 443 端口；在 **Global → Tailscale** 里把 **HTTPS 端口** 改为空闲端口（如 `9443`）保存后，再打开自动开关即可。
 - **端口转发切换为公网（Public）失败**：
-  检查端口是否为 `8443` 或 `10000`，并在 Tailscale ACL 中确认已为该节点启用 Funnel 权限。
-- **Windows Alpha 执行 `pi-roam plugin install` 报 `EPERM: symlink`**：
-  改用上文 **方式 B**（克隆到 `$HOME\.config\pi\plugins\pi-roam-tailscale`）即可绕过符号链接问题。
+  确认端口为 `8443` 或 `10000`，且 Tailnet ACL 已对该节点启用 Funnel 权限。
 
 ---
 
 ## 本地开发与测试
 
 ```bash
-# 使用官方工具校验插件清单、文档与结构
+# 校验插件清单、文档与结构
 pi-roam plugin check .
 
 # TypeScript 类型检查（需安装 @earendil-works/pi-roam 开发依赖）
 npm run typecheck
 
-# 运行单元测试（纯内存 Mock，不会修改本机真实 Tailscale 配置）
+# 运行单元测试（纯内存 Mock，不会修改本机真实 Tailscale 状态）
 npm test
 ```
 

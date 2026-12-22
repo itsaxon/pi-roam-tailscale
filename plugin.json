@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "itsaxon.tailscale",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"title": "Tailscale",
-	"description": "Automatic Tailscale MagicDNS host admission, HTTPS public address, and Tailscale Serve/Funnel port forwarding for This device without Radius.",
+	"description": "Tailscale Serve/Funnel port forwarding for AI agents and This device, one-switch automatic HTTPS Tailscale Serve for Pi Roam, and MagicDNS host admission without Radius.",
 	"icon": "lan",
 	"default": "on"
 }

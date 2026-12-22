@@ -1,12 +1,13 @@
 # Tailscale
 
-Run [Pi Roam](https://pi.dev) completely over your private [Tailscale](https://tailscale.com) tailnet — no Radius account required. Automatic MagicDNS host admission, automatic HTTPS public address for device sign-in and invites, and native `tailscale serve` / `tailscale funnel` port forwarding for **This device**.
+Run [Pi Roam](https://pi.dev) ([`earendil-works/pi`](https://github.com/earendil-works/pi)) 100% over your private [Tailscale](https://tailscale.com) tailnet without Radius — restoring **AI agent & `This device` port forwarding (`ForwardCarrier`)**, adding **one-switch automatic HTTPS `tailscale serve`**, and automating MagicDNS host admission & device sign-in QR links.
 
 <p>
   <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
 <p>
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-blue.svg" />
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg" />
   <img alt="Pi Roam Plugin" src="https://img.shields.io/badge/Pi%20Roam-v1.10%2B%20Plugin-orange.svg" />
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg" />
@@ -15,51 +16,76 @@ Run [Pi Roam](https://pi.dev) completely over your private [Tailscale](https://t
 
 ---
 
-## Features
+## Why This Plugin Exists (vs. Manual `Public address` Setup)
 
-- **Zero Core Modifications**: Pure third-party Pi Roam plugin (`itsaxon.tailscale`) using only public `@earendil-works/pi-roam/v1*` APIs with **zero runtime dependencies**. Works directly on official Pi Roam without rebuilding from source.
-- **Automatic HTTP Host Admission**: Polls `tailscale status --json` and `tailscale serve status --json` to detect your node's MagicDNS FQDN (and custom Serve HTTPS port if non-`443`), admitting it automatically in Pi Roam's HTTP router so requests never hit DNS-rebinding `403` errors.
-- **Automatic HTTPS Public Address**: Supplies `https://<node>.<tailnet>.ts.net` for **Sign in another device** QR codes, **Invite links**, and **Copy link**. Automatically yields if you manually configure custom domains in **Public address**.
-- **Native Port Forwarding (`This device`)**: Implements Pi Roam's `ForwardCarrier` via:
-  - **`tailscale serve`** — private HTTPS inside your tailnet on any port (e.g. Vite `5173`, Next.js `3000`).
-  - **`tailscale funnel`** — optional public internet HTTPS forwarding on Funnel-supported ports (`8443`, `10000`).
-- **Safe by Default**: Never touches Pi Roam's own listening port (`8799`), port `443`, or any pre-existing external `tailscale serve` rules you already run on the same host.
-- **Bilingual UI Messages**: Built-in English and Simplified Chinese (`zh-Hans`) translations for all error and status messages.
+> *"Can't I already reach Pi Roam over Tailscale by running `tailscale serve` manually and pasting my `.ts.net` domain into **Global → Public address**?"*
 
-## How It Works
+**For basic Web UI access, yes — but turning off Radius breaks Port Forwards (`pi.ports`) completely.**
 
-```mermaid
-flowchart LR
-    Client["Phone / Laptop (Tailnet)"] -- "HTTPS (443)" --> Serve["tailscale serve"]
-    Serve -- "HTTP (127.0.0.1:8799)" --> Pi["Official Pi Roam"]
-    Plugin["itsaxon.tailscale plugin"] -- "status & serve JSON" --> Serve
-    Plugin -- "Admit Host + PublicAddress + Port Forwards" --> Pi
-```
+In official Pi Roam, `This device` port forwarding is only carried by the `pi.radius` plugin (`pi.ports.carriers`). Without Radius, neither you nor your AI agents can call `pi__ports__forwards__open({ port: 5173 })` to turn a local dev server into a clickable HTTPS preview card on your phone.
 
-> **Why `tailscale serve` (HTTPS) instead of `http://100.x.x.x:8799`?**
-> Pi Roam's HTTP admission layer requires non-loopback hosts to match an `https://` Origin for security (DNS rebinding & CSRF protection). `tailscale serve` terminates trusted TLS certificates automatically inside your private tailnet while keeping Pi Roam bound safely to `127.0.0.1:8799`.
+| Capability (with `pi.radius` turned off) | Manual `tailscale serve` + `Public address` | With `itsaxon.tailscale` |
+| --- | --- | --- |
+| **AI Agent port forwarding (`pi__ports__forwards__*`)** | ❌ **Unavailable** (requires Radius carrier) | ✅ **Works natively** via `tailscale serve` & `funnel` |
+| **`This device` Port Forwards panel (`pi.ports`)** | ❌ **Unavailable** without Radius | ✅ **Private HTTPS on any port** + optional public Funnel (`8443`/`10000`) |
+| Expose Pi Roam over private Tailscale HTTPS | Manual `tailscale serve` CLI + manual host entry | ✅ **One switch in `Global → Tailscale`** (zero CLI commands) |
+| Custom HTTPS port (e.g. `9443` when `443` is busy) | Edit CLI + update `Public address` manually | ✅ **Change in UI** — migrates Serve rule & updates host admission automatically |
+| Self-healing after reboot / Tailscale Serve reset | ❌ Manual | ✅ **Automatic background reconciliation** + `pi.json` policy support |
+| Protection against overwriting other Serve rules | ❌ Easy to clobber by mistake | ✅ **Built-in guards** protect Pi's port, `443`, and external Serve rules |
 
 ---
 
 ## Screenshots
 
-### 1. Enabled as a First-Class Pi Roam Plugin (No Radius Needed)
-![Tailscale plugin enabled in Pi Roam Plugins](./assets/plugins-list.png)
+### 1. Native `Global → Tailscale` Settings & One-Switch Auto-Serve
+Flip **Auto-configure Tailscale Serve** ON to automatically configure and maintain `tailscale serve --bg --https=443 http://127.0.0.1:<piPort>` — complete with live MagicDNS status, HTTPS copy button, custom port selector, and **Sign in another device** on the same screen:
 
-### 2. Automatic MagicDNS Host Admission (Zero Manual Host Setup)
-![Public address showing automatic Tailscale host admission](./assets/public-address.png)
+![Global Tailscale settings panel with Auto-Serve enabled](./assets/tailscale-settings.png)
+
+### 2. AI Agent & `This device` Port Forwards Without Radius
+Agents and owners can open private Tailnet HTTPS forwards on any port (e.g. Vite `:5173`) or public Tailscale Funnel previews on `8443` / `10000`:
+
+![Port forwards panel showing private Tailscale Serve and public Tailscale Funnel forwards](./assets/port-forwards.png)
 
 ### 3. Sign In Another Device via Tailscale HTTPS QR Code & Link
+Scan directly from your phone on the same tailnet — no Radius relay involved:
+
 ![Sign in another device modal with Tailscale HTTPS URL and QR code](./assets/sign-in-device.png)
 
-### 4. Native Port Forwards on `This device` (Tailscale Serve & Funnel)
-![Port forwards panel showing private Tailscale Serve and public Tailscale Funnel forwards](./assets/port-forwards.png)
+<details>
+<summary>More screenshots: Plugins list & automatic Public address admission</summary>
+
+#### Enabled as a First-Class Pi Roam Plugin
+![Tailscale plugin enabled in Pi Roam Plugins](./assets/plugins-list.png)
+
+#### Automatic MagicDNS Host Admission in `Public address`
+![Public address showing automatic Tailscale host admission](./assets/public-address.png)
+
+</details>
+
+---
+
+## How It Works
+
+```mermaid
+flowchart LR
+    Client["Phone / Laptop (Tailnet)"] -- "HTTPS (:443 or custom)" --> Serve["tailscale serve"]
+    Client -- "HTTPS (:5173 / :8443)" --> DevServe["tailscale serve / funnel"]
+    Serve -- "HTTP (127.0.0.1:8799)" --> Pi["Official Pi Roam"]
+    DevServe -- "HTTP (127.0.0.1:5173)" --> App["Local Dev Server"]
+    Plugin["itsaxon.tailscale plugin"] -- "Auto-Serve + ForwardCarrier" --> Serve
+    Plugin -- "status & serve JSON" --> DevServe
+    Plugin -- "Http Hosts + PublicAddresses + pi.ports Carrier" --> Pi
+```
+
+- **Zero Core Modifications**: Pure third-party Pi Roam plugin using only public `@earendil-works/pi-roam/v1*` APIs and **zero runtime npm dependencies**. Works directly on official Pi Roam without rebuilding from source.
+- **Why `tailscale serve` (HTTPS) instead of `http://100.x.x.x:8799`?** Pi Roam's HTTP admission layer requires non-loopback hosts to match an `https://` Origin (DNS rebinding & CSRF protection). `tailscale serve` terminates trusted TLS certificates automatically inside your private tailnet while keeping Pi Roam bound safely to `127.0.0.1`.
 
 ---
 
 ## Prerequisites
 
-1. **Official Pi Roam** (`v1.10.0+`) installed and running on your host.
+1. **Official Pi Roam** (`v1.10.0+`) installed on your host.
 2. **Tailscale** installed, signed in, and connected on the same host (and on any phone/laptop you want to access Pi Roam from).
 3. In the [Tailscale Admin Console](https://login.tailscale.com/admin/dns):
    - Enable **MagicDNS**
@@ -67,13 +93,9 @@ flowchart LR
 
 ---
 
-## Quick Start (3 Steps on Official Pi Roam)
-
-No source code compilation is required. Pi Roam loads and compiles TypeScript plugins directly at runtime.
+## Quick Start (3 Steps on Official Pi Roam — Zero Tailscale CLI Commands!)
 
 ### Step 1: Install the Plugin
-
-Choose **Method A** (macOS / Linux) or **Method B** (works on macOS, Linux, and unpatched Windows Alpha):
 
 #### Method A: Install directly from GitHub (macOS / Linux)
 
@@ -97,10 +119,10 @@ New-Item -ItemType Directory -Force "$HOME\.config\pi\plugins" | Out-Null
 git clone https://github.com/itsaxon/pi-roam-tailscale.git "$HOME\.config\pi\plugins\pi-roam-tailscale"
 ```
 
-Then open **Settings → Plugins** in Pi Roam and click **Apply** (or run `pi-roam restart`).
+Then open **Settings → Plugins** in Pi Roam and click **Apply** (or run `pi-roam apply`).
 
 > **Why Method B on Windows Alpha?**
-> Current official Windows Alpha builds create a directory symlink when staging `pi-roam plugin install` sources, which can fail with `EPERM` unless Developer Mode or Administrator privileges are enabled. Placing the plugin directly in `$HOME\.config\pi\plugins\` avoids symlinks completely and works out of the box on unpatched official Windows builds.
+> Current official Windows Alpha builds hit non-admin symlink (`EPERM`) and `spawn npm ENOENT` issues during `pi-roam plugin install`. Placing the plugin directly in `$HOME\.config\pi\plugins\` avoids both issues completely and works out of the box on unpatched official Windows builds.
 
 ### Step 2: Disable the Built-In Radius Plugin
 
@@ -110,41 +132,49 @@ pi-roam plugin off pi.radius
 
 Or toggle **Radius** off in **Settings → Plugins**.
 
-### Step 3: Expose Pi Roam Privately via `tailscale serve`
+### Step 3: Flip ONE Switch in `Global → Tailscale`
 
-Run on the machine hosting Pi Roam (replace `8799` if you configured a custom port):
+1. Open **Global → Tailscale** in Pi Roam's left sidebar (click **Show all things** under Global if hidden).
+2. Turn **Auto-configure Tailscale Serve** **ON**.
+   - If port `443` is already used by another service on your machine, enter another free port (e.g. `9443`) in **HTTPS port**, click **Save**, then turn the switch **ON**.
+3. Click **Sign in another device** right below on the same page and scan the QR code on your phone!
 
-```bash
-tailscale serve --bg --https=443 http://127.0.0.1:8799
-```
-
-Verify the active route:
-
-```bash
-tailscale serve status
-```
-
-Now open `https://<your-node>.<your-tailnet>.ts.net/` from any device on your tailnet!
+*(Prefer managing Tailscale Serve yourself? Leave the switch OFF and run `tailscale serve --bg --https=443 http://127.0.0.1:8799` manually — the plugin still auto-detects your Serve rule, admits the host, supplies the HTTPS public address, and powers Port Forwards.)*
 
 > [!WARNING]
-> **Never run `tailscale funnel` on Pi Roam's main port (`443` / `8799`).**
-> `tailscale serve` keeps Pi Roam strictly private inside your authenticated tailnet. `tailscale funnel` exposes endpoints to the public internet and should only ever be used intentionally on preview ports (`8443` / `10000`).
+> **Never expose Pi Roam's main port (`443` / `8799`) via `tailscale funnel`.**
+> Auto-Serve strictly uses private `tailscale serve` (authenticated tailnet only) and **never** enables Funnel for Pi Roam itself. Funnel should only be enabled intentionally on preview ports (`8443` / `10000`) inside **Port forwards**.
 
-#### Using a Custom HTTPS Port (if `443` is already in use)
+---
 
-If another service on your host already uses Tailscale Serve port `443`, pick any free HTTPS port (e.g. `9443`):
+## Declarative `pi.json` Configuration (Headless Servers & Dotfiles)
 
-```bash
-tailscale serve --bg --https=9443 http://127.0.0.1:8799
+`itsaxon.tailscale.settings` supports Pi Roam's `policy.value` configuration files, so you can enable Auto-Serve declaratively in `pi.json` without clicking the UI:
+
+```json
+{
+  "plugins": {
+    "off": ["pi.radius"],
+    "sources": ["git:github.com/itsaxon/pi-roam-tailscale"]
+  },
+  "kinds": {
+    "itsaxon.tailscale.settings": {
+      "value": {
+        "autoServe": true,
+        "servePort": 443
+      }
+    }
+  }
+}
 ```
 
-The plugin automatically detects the non-`443` port from `tailscale serve status --json` and advertises `https://<your-node>.<your-tailnet>.ts.net:9443`.
+See [`examples/pi.json.example`](./examples/pi.json.example) for a full example including local folder backups.
 
 ---
 
 ## Port Forwarding Rules & Safety Guards
 
-When you open a port forward on **This device** (from **Global → Agent tools → Port forwards** or via an agent tool):
+When you or an AI agent opens a port forward on **This device** (`Global → Agent tools → Port forwards` or `pi__ports__forwards__open`):
 
 | Mode | Underlying Command | Allowed Ports | Visibility |
 | --- | --- | --- | --- |
@@ -152,63 +182,49 @@ When you open a port forward on **This device** (from **Global → Agent tools �
 | **Public** | `tailscale funnel --bg --https=<port> http://127.0.0.1:<port>` | `8443`, `10000` | Public Internet (HTTPS, requires Funnel ACL) |
 
 Built-in protections:
-- Refuses to forward Pi Roam's own listening port (e.g. `8799`).
-- Refuses to overwrite port `443` or Pi Roam's detected Serve port.
-- Refuses to overwrite any pre-existing `tailscale serve` rule that was not created by this plugin.
-- Serializes all `tailscale` CLI writes so concurrent requests never race.
+- Refuses to forward or serve on Pi Roam's own loopback port (e.g. `8799`).
+- Refuses to overwrite port `443` or Pi Roam's active/configured Serve port.
+- Refuses to overwrite or close any external `tailscale serve` rule pointing to another local app.
+- Serializes all `tailscale` CLI mutations so concurrent calls never race.
 
 ---
 
 ## Replacing Other Radius Features (Optional)
 
-Once `pi.radius` is turned off, here is how to cover the remaining features on official Pi Roam:
-
-- **Local Folder Backup**: Add a `kinds["pi.backup.backup"]` block to your `pi.json` (see [`examples/pi.json.example`](./examples/pi.json.example)). You can sync that local backup folder with Syncthing, OneDrive, iCloud, or `restic`.
-- **SSH Hosts**: Works natively on macOS & Linux in official Pi Roam (connect over Tailscale IPs or MagicDNS hostnames). *(Note: SSH hosts on Windows are still tracked upstream under `ERNDL-1059`.)*
-- **Custom Domain Override**: If you prefer your own reverse proxy domain, add it under **Global → Public address** — this plugin detects manual hosts and automatically yields `PublicAddresses` without conflict.
-
-See [`examples/pi.json.example`](./examples/pi.json.example) for a complete declarative `pi.json` reference.
+- **Local Folder Backup**: Configure `kinds["pi.backup.backup"]` in `pi.json` (see [`examples/pi.json.example`](./examples/pi.json.example)) and sync the folder with Syncthing, OneDrive, iCloud, or `restic`.
+- **SSH Hosts**: Supported natively on macOS & Linux in official Pi Roam using Tailscale IPs or MagicDNS hostnames. *(SSH hosts on Windows are tracked upstream under `ERNDL-1059`.)*
+- **Custom Domain Override**: If you manually add a custom domain in **Global → Public address**, this plugin automatically yields `PublicAddresses` without conflict.
 
 ---
 
 ## Updating & Uninstalling
 
 ### Update
-- **Installed via Method A (`plugin install`)**:
-  ```bash
-  pi-roam plugin update
-  ```
-- **Installed via Method B (`~/.config/pi/plugins/`)**:
+- **Method A (`plugin install`)**: `pi-roam plugin update`
+- **Method B (`~/.config/pi/plugins/`)**:
   ```bash
   git -C ~/.config/pi/plugins/pi-roam-tailscale pull
   pi-roam apply
   ```
 
 ### Uninstall
-```bash
-# Remove plugin (Method A)
-pi-roam plugin remove git:github.com/itsaxon/pi-roam-tailscale
-
-# Or delete folder (Method B), then run `pi-roam apply`
-
-# Remove the Tailscale Serve proxy rule
-tailscale serve --https=443 off
-```
+1. Turn **Auto-configure Tailscale Serve** **OFF** in **Global → Tailscale** (this cleanly removes Pi Roam's managed `tailscale serve` rule without touching your other apps).
+2. Remove the plugin: `pi-roam plugin remove git:github.com/itsaxon/pi-roam-tailscale` (Method A) or delete `~/.config/pi/plugins/pi-roam-tailscale` and run `pi-roam apply` (Method B).
 
 ---
 
 ## Troubleshooting
 
 - **`403 Forbidden` when opening the `.ts.net` URL**:
-  1. Ensure `itsaxon.tailscale` is enabled in `pi-roam plugin list`.
-  2. Check `tailscale status --json` reports `"BackendState": "Running"` and a non-empty `Self.DNSName`.
-  3. Confirm you are visiting `https://...` (via `tailscale serve`), not plain `http://`.
+  1. Confirm `itsaxon.tailscale` is enabled in `pi-roam plugin list`.
+  2. Open **Global → Tailscale** and click **Check now** — verify your node FQDN and HTTPS address show as active.
+  3. Confirm you are opening `https://...`, not plain `http://`.
 - **"The tailscale command could not be run on this device"**:
-  Make sure the `tailscale` CLI is on the `PATH` of the process launching `pi-roam` (on macOS, install the CLI wrapper or ensure `/Applications/Tailscale.app/Contents/MacOS/Tailscale` is linked as `tailscale`).
-- **Tailscale Funnel fails when toggling a forward to Public**:
-  Verify Funnel is enabled in your tailnet ACL policy and that the port is `8443` or `10000`.
-- **Windows Alpha `EPERM: operation not permitted, symlink`**:
-  Use **Method B** (`git clone` into `$HOME\.config\pi\plugins\pi-roam-tailscale`) instead of `pi-roam plugin install`.
+  Ensure `tailscale` is on the `PATH` of the process running `pi-roam` (on macOS, ensure the CLI wrapper is linked in `/usr/local/bin/tailscale` or `/opt/homebrew/bin/tailscale`).
+- **"Port 443 is already used by another Tailscale Serve rule"**:
+  Another app on your host already uses `:443`. In **Global → Tailscale**, set **HTTPS port** to another port (such as `9443`), click **Save**, then enable **Auto-configure Tailscale Serve**.
+- **Funnel fails when toggling a forward to Public**:
+  Verify Funnel is enabled in your tailnet ACL policy and the port is `8443` or `10000`.
 
 ---
 

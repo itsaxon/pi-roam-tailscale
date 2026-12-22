@@ -1,5 +1,5 @@
 // ForwardCarrier implementation for This device backed by `tailscale serve` / `tailscale funnel`.
-// Protects Pi Roam's own port, port 443, and any pre-existing Tailscale Serve rule not owned by this plugin.
+// Protects Pi Roam's own port, port 443, configured Auto-Serve port, and any pre-existing external Tailscale Serve rule.
 
 import { invalid, type Reference, type Watchable } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -21,13 +21,14 @@ export type CarrierParts = {
 	readonly store: Reference<typeof TailscaleForwardsStore>;
 	readonly status: () => TailscaleStatus;
 	readonly piPort: () => number | undefined;
+	readonly reservedServePort?: () => number | undefined;
 	readonly refresh: () => Promise<TailscaleStatus>;
 	readonly run?: TailscaleRunner;
 };
 
 /** Builds a `ForwardCarrier` for `ThisDevice` driven by Tailscale Serve/Funnel. */
 export function tailscaleDeviceCarrier(parts: CarrierParts): ForwardCarrier {
-	const { forwards, store, piPort, refresh } = parts;
+	const { forwards, store, piPort, reservedServePort, refresh } = parts;
 	const run = parts.run ?? defaultRunner;
 	// Serialize Tailscale Serve mutations so concurrent calls never race CLI writes.
 	let queue: Promise<unknown> = Promise.resolve();
@@ -58,7 +59,8 @@ export function tailscaleDeviceCarrier(parts: CarrierParts): ForwardCarrier {
 						message: messages.message("ownPort", port),
 					});
 				}
-				if (port === 443 || port === state.piServePort) {
+				const configuredServe = reservedServePort?.();
+				if (port === 443 || port === state.piServePort || (configuredServe !== undefined && port === configuredServe)) {
 					throw invalid("args", `tailscale: port ${port} is reserved for Pi Roam's Tailscale Serve endpoint`, {
 						message: messages.message("reservedPort", port),
 					});

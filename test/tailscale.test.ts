@@ -1,4 +1,4 @@
-// Unit tests for `itsaxon.tailscale`: CLI parsing, port protection, and ForwardCarrier lifecycle.
+// Unit tests for `itsaxon.tailscale`: CLI parsing, ForwardCarrier lifecycle, and Auto-Serve manager.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -6,7 +6,8 @@ import { BACKGROUND_CONTEXT as context, type Reference, type Watchable } from "@
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ForwardId, MachineForwards, Opened } from "@earendil-works/pi-roam/v1/ports";
 import { forwardOf, tailscaleDeviceCarrier } from "../carrier.ts";
-import type { StoredForward, TailscaleForwardsStore } from "../store.ts";
+import { createServeManager } from "../serve-manager.ts";
+import type { StoredForward, StoredSettings, TailscaleForwardsStore } from "../store.ts";
 import {
 	findPiServePort,
 	matchesLoopbackPort,
@@ -174,6 +175,7 @@ describe("tailscaleDeviceCarrier", () => {
 			store,
 			status,
 			piPort: () => 8799,
+			reservedServePort: () => 443,
 			refresh: async () => status(),
 			run,
 		});
@@ -217,5 +219,129 @@ describe("tailscaleDeviceCarrier", () => {
 		assert.equal(served.has(8443), false);
 		assert.equal(served.has(9443), true);
 		assert.equal(served.has(443), true);
+	});
+});
+
+describe("TailscaleServeManager (Auto-Serve)", () => {
+	function makeServeHarness(initialServed: [number, string][] = []) {
+		const calls: string[][] = [];
+		const served = new Map<number, { port: number; proxy: string; funnel: boolean }>(
+			initialServed.map(([port, proxy]) => [port, { port, proxy, funnel: false }]),
+		);
+		let stored: StoredSettings = { autoServe: false, servePort: 443, managedServePort: null };
+		let lastProblem: string | null = null;
+
+		const run: TailscaleRunner = async (args) => {
+			calls.push([...args]);
+			if (args[0] === "serve" && args[1] === "--bg") {
+				const port = Number(args[2]!.replace("--https=", ""));
+				served.set(port, { port, proxy: args[3]!, funnel: false });
+				return { stdout: "", stderr: "" };
+			}
+			if (args[0] === "serve" && args[2] === "off") {
+				const port = Number(args[1]!.replace("--https=", ""));
+				served.delete(port);
+				return { stdout: "", stderr: "" };
+			}
+			return { stdout: "", stderr: "" };
+		};
+
+		const refreshStatus = async (): Promise<TailscaleStatus> => {
+			const piServePort = findPiServePort(served, 8799);
+			const piHost = piServePort === undefined || piServePort === 443 ? SAMPLE_FQDN : `${SAMPLE_FQDN}:${piServePort}`;
+			return {
+				kind: "ready",
+				fqdn: SAMPLE_FQDN,
+				piHost,
+				piServePort,
+				servedPorts: new Map(served),
+			};
+		};
+
+		const manager = createServeManager({
+			settings: {
+				read: () => stored,
+				save: async (patch) => {
+					stored = { ...stored, ...patch };
+					return stored;
+				},
+			},
+			piPort: () => 8799,
+			refreshStatus,
+			setReconcileProblem: (problem) => {
+				lastProblem = problem;
+			},
+			run,
+		});
+
+		return {
+			manager,
+			calls,
+			served,
+			getStored: () => stored,
+			getProblem: () => lastProblem,
+		};
+	}
+
+	it("toggles Auto-Serve ON/OFF, switches custom HTTPS port cleanly, and self-heals on reconcile", async () => {
+		const { manager, calls, served, getStored } = makeServeHarness([[7000, "http://127.0.0.1:18080"]]);
+
+		// Turn ON Auto-Serve (default port 443).
+		const on = await manager.setAutoServe(true, context);
+		assert.equal(on.servingPi, true);
+		assert.equal(on.activeServePort, 443);
+		assert.equal(on.origin, `https://${SAMPLE_FQDN}`);
+		assert.equal(getStored().autoServe, true);
+		assert.equal(getStored().managedServePort, 443);
+		assert.deepEqual(calls.at(-1), ["serve", "--bg", "--https=443", "http://127.0.0.1:8799"]);
+
+		// Refuse switching to an external app's port (7000) or Pi Roam's own port (8799).
+		await assert.rejects(manager.setServePort(7000, context), /already used/);
+		await assert.rejects(manager.setServePort(8799, context), /loopback port/);
+		assert.equal(served.get(7000)?.proxy, "http://127.0.0.1:18080");
+
+		// Switch HTTPS port to 9443 while ON: opens 9443 and closes old managed 443.
+		const moved = await manager.setServePort(9443, context);
+		assert.equal(moved.servingPi, true);
+		assert.equal(moved.activeServePort, 9443);
+		assert.equal(moved.origin, `https://${SAMPLE_FQDN}:9443`);
+		assert.equal(served.has(443), false);
+		assert.equal(served.get(9443)?.proxy, "http://127.0.0.1:8799");
+		assert.equal(served.get(7000)?.proxy, "http://127.0.0.1:18080");
+
+		// Simulate Tailscale Serve reset: reconcile() self-heals port 9443 automatically.
+		served.delete(9443);
+		const healed = await manager.reconcile(context);
+		assert.equal(healed.servingPi, true);
+		assert.equal(healed.activeServePort, 9443);
+		assert.equal(served.get(9443)?.proxy, "http://127.0.0.1:8799");
+
+		// Turn OFF Auto-Serve: removes only Pi Roam's 9443 rule, never touches external :7000.
+		const off = await manager.setAutoServe(false, context);
+		assert.equal(off.servingPi, false);
+		assert.equal(getStored().autoServe, false);
+		assert.equal(served.has(9443), false);
+		assert.equal(served.get(7000)?.proxy, "http://127.0.0.1:18080");
+	});
+
+	it("refuses clobbering an existing foreign rule on port 443 and reports non-fatal reconcile conflict", async () => {
+		const { manager, served, getProblem } = makeServeHarness([[443, "http://127.0.0.1:3000"]]);
+
+		// Turning ON on occupied port 443 fails cleanly without touching :443.
+		await assert.rejects(manager.setAutoServe(true, context), /already used/);
+		assert.equal(served.get(443)?.proxy, "http://127.0.0.1:3000");
+
+		// Picking a free port 9443 and enabling works cleanly.
+		await manager.setServePort(9443, context);
+		const enabled = await manager.setAutoServe(true, context);
+		assert.equal(enabled.activeServePort, 9443);
+		assert.equal(served.get(443)?.proxy, "http://127.0.0.1:3000");
+
+		// If another app later takes over 9443, reconcile records a warning without overwriting it.
+		served.set(9443, { port: 9443, proxy: "http://127.0.0.1:9999", funnel: false });
+		const snap = await manager.reconcile(context);
+		assert.equal(snap.servingPi, false);
+		assert.match(getProblem() ?? "", /already used/);
+		assert.equal(served.get(9443)?.proxy, "http://127.0.0.1:9999");
 	});
 });

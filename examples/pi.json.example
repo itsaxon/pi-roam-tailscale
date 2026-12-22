@@ -10,6 +10,12 @@
 		]
 	},
 	"kinds": {
+		"itsaxon.tailscale.settings": {
+			"value": {
+				"autoServe": true,
+				"servePort": 443
+			}
+		},
 		"pi.backup.backup": {
 			"value": {
 				"enabled": true,
