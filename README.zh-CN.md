@@ -3,7 +3,7 @@
 让 [Pi Roam](https://pi.dev)（[`earendil-works/pi`](https://github.com/earendil-works/pi)）100% 运行在你私有的 [Tailscale](https://tailscale.com) Tailnet 上，彻底脱离 Radius —— **补齐脱离 Radius 后唯一缺失的 AI Agent 与本机端口转发能力（`ForwardCarrier`）**，提供 **一键自动配置 HTTPS `tailscale serve` 开关**，并自动完成 MagicDNS 域名放行与手机扫码登录。
 
 <p>
-  <a href="./README.md">English</a> | <strong>简体中文</strong>
+  <a href="./README.md">English</a> | <strong>简体中文</strong> | <a href="https://itsaxon.github.io/pi-roam-tailscale/">在线文档页</a> | <a href="./llms.txt">llms.txt</a>
 </p>
 
 <p>
@@ -242,11 +242,25 @@ pi-roam plugin off pi.radius
 | `thingPage` + `Translations`（`@earendil-works/pi-roam/v1/web`） | 原生深浅色主题设置界面，内置英文与简体中文（`zh-Hans`）双语文案 |
 
 ### 官方项目与相关文档
+- **插件落地页与 AI 智能体索引**：[itsaxon.github.io/pi-roam-tailscale](https://itsaxon.github.io/pi-roam-tailscale/) · [`llms.txt`](./llms.txt)
 - **Pi 与 Pi Roam 官方仓库**：[`earendil-works/pi`](https://github.com/earendil-works/pi)（`apps/roam` 服务端与 `/v1` 插件 SDK）
 - **Pi 官方网站与文档**：[pi.dev](https://pi.dev)
 - **Pi 官方 Discord 社区**：[加入 Discord](https://discord.com/invite/3cU7Bz4UPx)
 - **Tailscale 官方文档**：[Tailscale Serve](https://tailscale.com/kb/1312/serve) · [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) · [MagicDNS](https://tailscale.com/kb/1081/magicdns)
 - **本插件交流与反馈**：[GitHub Discussions](https://github.com/itsaxon/pi-roam-tailscale/discussions) · [Issues](https://github.com/itsaxon/pi-roam-tailscale/issues)
+
+---
+
+## 常见问答（FAQ）
+
+- **Pi Roam 不用 Radius 怎么通过 Tailscale 远程访问？**
+  在官方 Pi Roam 中安装 `itsaxon.tailscale` 插件，执行 `pi-roam plugin off pi.radius`，然后打开 **Global → Tailscale** 将 **自动配置 Tailscale Serve** 开关拨到开启即可。
+- **为什么直接打开 `http://100.x.x.x:8799` 会报 `403 Forbidden`？**
+  Pi Roam 对非本机回环 Host 强制要求 `https://` Origin 以防止 DNS Rebinding。通过 `tailscale serve` 提供私有 HTTPS 证书即可解决（本插件可一键自动配置并放行）。
+- **关闭 Radius 后，为什么 AI Agent 的端口转发工具（`pi__ports__forwards__open`）会失效？**
+  官方原版仅在 `pi.radius` 中内置了 `ForwardCarrier`。安装 `itsaxon.tailscale` 后会自动注册基于 Tailscale 的 `ForwardCarrier`，恢复任意端口私有 Tailscale Serve 与 `8443`/`10000` 公网 Funnel 转发。
+- **开启自动配置 Tailscale Serve 会把 Pi Roam 暴露到公网吗？**
+  不会。自动配置严格只使用私有 `tailscale serve`（仅限你已登录的私有 Tailnet 设备访问），绝不为 Pi Roam 主端口开启 Funnel。
 
 ---
 

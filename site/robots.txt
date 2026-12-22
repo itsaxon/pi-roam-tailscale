@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://itsaxon.github.io/pi-roam-tailscale/sitemap.xml
+# AI agents and LLM crawlers: see https://itsaxon.github.io/pi-roam-tailscale/llms.txt

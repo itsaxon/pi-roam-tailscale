@@ -58,8 +58,11 @@ jobs:
               assert.ok(existsSync(target), `package.json files entry missing: ${entry}`);
             }
 
-            // 5. Verify example pi.json is valid JSON
+            // 5. Verify example pi.json and GEO/SEO site files exist
             JSON.parse(readFileSync("examples/pi.json.example", "utf8"));
+            for (const reqFile of ["llms.txt", "site/index.html", "site/robots.txt", "site/sitemap.xml"]) {
+              assert.ok(existsSync(resolve(reqFile)), `missing required SEO/GEO file: ${reqFile}`);
+            }
 
             console.log("All manifest, metadata, and documentation checks passed.");
           '

@@ -3,7 +3,7 @@
 Run [Pi Roam](https://pi.dev) ([`earendil-works/pi`](https://github.com/earendil-works/pi)) 100% over your private [Tailscale](https://tailscale.com) tailnet without Radius — restoring **AI agent & `This device` port forwarding (`ForwardCarrier`)**, adding **one-switch automatic HTTPS `tailscale serve`**, and automating MagicDNS host admission & device sign-in QR links.
 
 <p>
-  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a> | <a href="https://itsaxon.github.io/pi-roam-tailscale/">Docs Site</a> | <a href="./llms.txt">llms.txt</a>
 </p>
 
 <p>
@@ -242,11 +242,25 @@ This plugin is a standalone community extension built strictly on official `@ear
 | `thingPage` + `Translations` (`@earendil-works/pi-roam/v1/web`) | Native dark/light Settings UI with built-in English & Simplified Chinese (`zh-Hans`) messages |
 
 ### Related Official Projects & Docs
+- **Plugin Docs Site & AI Index**: [itsaxon.github.io/pi-roam-tailscale](https://itsaxon.github.io/pi-roam-tailscale/) · [`llms.txt`](./llms.txt)
 - **Official Pi & Pi Roam Monorepo**: [`earendil-works/pi`](https://github.com/earendil-works/pi) (`apps/roam` — server, built-in plugins, and `/v1` plugin SDK)
 - **Pi Official Website & Documentation**: [pi.dev](https://pi.dev)
 - **Pi Community Discord**: [Join Discord](https://discord.com/invite/3cU7Bz4UPx)
 - **Tailscale Documentation**: [Tailscale Serve](https://tailscale.com/kb/1312/serve) · [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) · [MagicDNS](https://tailscale.com/kb/1081/magicdns)
 - **Questions & Feedback for this Plugin**: [GitHub Discussions](https://github.com/itsaxon/pi-roam-tailscale/discussions) · [Issues](https://github.com/itsaxon/pi-roam-tailscale/issues)
+
+---
+
+## FAQ
+
+- **How do I run Pi Roam over Tailscale without a Radius account?**
+  Install `itsaxon.tailscale` on official Pi Roam, run `pi-roam plugin off pi.radius`, then open **Global → Tailscale** and flip **Auto-configure Tailscale Serve** ON.
+- **Why does accessing `http://100.x.x.x:8799` return `403 Forbidden`?**
+  Pi Roam requires non-loopback hosts to match a trusted `https://` Origin for DNS rebinding protection. Use private HTTPS via `tailscale serve` (configured and admitted automatically by this plugin).
+- **Why do AI agent port forwards (`pi__ports__forwards__open`) fail when Radius is off?**
+  Official Pi Roam only ships a `ForwardCarrier` inside `pi.radius`. Installing `itsaxon.tailscale` registers a native Tailscale `ForwardCarrier` so both AI agents and the **Port forwards** panel work over private Tailscale Serve (any port) and optional public Funnel (`8443`, `10000`).
+- **Does Auto-Serve expose Pi Roam to the public internet?**
+  No. Auto-Serve strictly uses private `tailscale serve` inside your authenticated tailnet and never enables `tailscale funnel` for Pi Roam's main port.
 
 ---
 

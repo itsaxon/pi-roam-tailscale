@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pi Roam Tailscale Plugin — Self-Host Pi Roam Without Radius (Auto HTTPS Serve &amp; AI Agent Port Forwarding)</title>
+  <meta name="description" content="Run Pi Roam (earendil-works/pi) 100% self-hosted over Tailscale without Radius. Restores AI agent and This device port forwarding (ForwardCarrier), adds one-switch automatic HTTPS tailscale serve, and automates MagicDNS host admission &amp; QR sign-in." />
+  <meta name="keywords" content="Pi Roam, Tailscale, Pi Roam Tailscale plugin, Pi Roam without Radius, self-hosted Pi Roam, earendil-works/pi, ForwardCarrier, tailscale serve, tailscale funnel, MagicDNS, AI agent port forwarding" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://itsaxon.github.io/pi-roam-tailscale/" />
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://itsaxon.github.io/pi-roam-tailscale/llms.txt" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="pi-roam-tailscale" />
+  <meta property="og:title" content="Pi Roam Tailscale — Self-Host Pi Roam Over Tailscale Without Radius" />
+  <meta property="og:description" content="Zero-dependency Pi Roam plugin: restores AI agent port forwarding via tailscale serve/funnel, adds one-switch HTTPS Auto-Serve, and automates MagicDNS host admission." />
+  <meta property="og:url" content="https://itsaxon.github.io/pi-roam-tailscale/" />
+  <meta property="og:image" content="https://itsaxon.github.io/pi-roam-tailscale/assets/social-preview.jpg" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta property="og:image:alt" content="pi-roam-tailscale — Self-host Pi Roam over Tailscale without Radius" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Pi Roam Tailscale — Self-Host Pi Roam Over Tailscale Without Radius" />
+  <meta name="twitter:description" content="Restores AI agent &amp; This device port forwarding (ForwardCarrier) + one-switch HTTPS Auto-Serve for official Pi Roam without Radius." />
+  <meta name="twitter:image" content="https://itsaxon.github.io/pi-roam-tailscale/assets/social-preview.jpg" />
+
+  <!-- Structured Data (SoftwareSourceCode + FAQPage for Google & AI Search Engines) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareSourceCode",
+        "name": "pi-roam-tailscale",
+        "alternateName": ["itsaxon.tailscale", "@itsaxon/pi-roam-tailscale", "Pi Roam Tailscale Plugin"],
+        "description": "Zero-dependency third-party plugin for official Pi Roam (earendil-works/pi) that replaces Radius networking with your private Tailscale tailnet: provides a ForwardCarrier for AI agents and This device (tailscale serve & funnel), one-switch automatic HTTPS Tailscale Serve with self-healing, and automatic MagicDNS host admission.",
+        "url": "https://itsaxon.github.io/pi-roam-tailscale/",
+        "codeRepository": "https://github.com/itsaxon/pi-roam-tailscale",
+        "programmingLanguage": "TypeScript",
+        "runtimePlatform": ["macOS", "Linux", "Windows"],
+        "softwareVersion": "1.1.0",
+        "license": "https://opensource.org/licenses/MIT",
+        "author": {
+          "@type": "Person",
+          "name": "itsaxon",
+          "url": "https://github.com/itsaxon"
+        },
+        "keywords": "Pi Roam, Tailscale, Radius alternative, ForwardCarrier, tailscale serve, tailscale funnel, MagicDNS, self-hosted, AI coding agent"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do I run Pi Roam over Tailscale without Radius?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Install the itsaxon.tailscale plugin on official Pi Roam (via `pi-roam plugin install git:github.com/itsaxon/pi-roam-tailscale` on macOS/Linux, or clone into ~/.config/pi/plugins/pi-roam-tailscale on Windows Alpha), disable pi.radius (`pi-roam plugin off pi.radius`), then open Global -> Tailscale and toggle Auto-configure Tailscale Serve ON."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why do I need a plugin instead of setting Global -> Public address manually?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Manual tailscale serve + Public address only lets you open Pi Roam's main web UI. Once pi.radius is turned off, official Pi Roam has no ForwardCarrier for This device, so both the Port forwards UI and AI agent tools (pi__ports__forwards__open) stop working. itsaxon.tailscale implements ForwardCarriers via tailscale serve (private tailnet HTTPS on any port) and tailscale funnel (public 8443/10000), and adds one-switch automatic HTTPS Serve management."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does accessing Pi Roam via http://100.x.x.x:8799 return 403 Forbidden?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Pi Roam enforces DNS rebinding and HTTPS Origin checks for all non-loopback hosts. Enable MagicDNS and HTTPS Certificates in your Tailscale Admin Console and use private HTTPS via tailscale serve (which itsaxon.tailscale configures and admits automatically)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does pi-roam-tailscale require modifying Pi Roam core source code?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. It is a pure third-party plugin built strictly on public @earendil-works/pi-roam/v1* APIs with zero runtime dependencies and runs directly on official Pi Roam on macOS, Linux, and Windows."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #0f1116;
+      --surface: #171a22;
+      --surface-2: #1e222d;
+      --border: #2a3040;
+      --text: #eef2f8;
+      --muted: #9aa5b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --radius: 12px;
+      --max: 1020px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at 80% 0%, rgba(56, 189, 248, 0.08), transparent 45%), var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(15, 17, 22, 0.85);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      height: 60px;
+    }
+    .brand { font-weight: 700; font-size: 1.05rem; color: var(--text); letter-spacing: -0.01em; }
+    .nav-links { display: flex; align-items: center; gap: 14px; font-size: 0.92rem; }
+    .lang-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .lang-btn:hover { border-color: var(--accent); }
+    .hero { padding: 56px 0 36px; }
+    .eyebrow {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(1.9rem, 4vw, 2.75rem);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+    }
+    .lead {
+      font-size: 1.08rem;
+      color: var(--muted);
+      max-width: 780px;
+      margin: 0 0 24px;
+    }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 28px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.94rem;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #081018;
+      border-color: var(--accent);
+    }
+    .btn:hover { text-decoration: none; filter: brightness(1.08); }
+    .banner {
+      width: 100%;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      display: block;
+      margin-top: 8px;
+    }
+    section { padding: 34px 0; border-top: 1px solid var(--border); }
+    h2 { margin: 0 0 14px; font-size: 1.45rem; letter-spacing: -0.015em; }
+    h3 { margin: 20px 0 8px; font-size: 1.06rem; }
+    p { margin: 0 0 12px; color: var(--muted); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      font-size: 0.92rem;
+    }
+    th, td {
+      padding: 12px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { background: var(--surface-2); color: var(--text); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 0.88rem;
+      color: #dbeafe;
+      margin: 10px 0 16px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: rgba(148, 163, 184, 0.14);
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-size: 0.9em;
+      color: #e2e8f0;
+    }
+    pre code { background: none; padding: 0; font-size: inherit; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+      margin-top: 14px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .card img {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-top: 10px;
+      display: block;
+    }
+    .faq-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 12px;
+    }
+    .faq-item h3 { margin: 0 0 6px; color: var(--text); }
+    .faq-item p { margin: 0; }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 44px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    [data-lang="zh"] { display: none; }
+    body.zh [data-lang="en"] { display: none; }
+    body.zh [data-lang="zh"] { display: block; }
+    body.zh span[data-lang="zh"], body.zh a[data-lang="zh"] { display: inline; }
+    span[data-lang="en"], a[data-lang="en"] { display: inline; }
+    body.zh span[data-lang="en"], body.zh a[data-lang="en"] { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="https://github.com/itsaxon/pi-roam-tailscale">pi-roam-tailscale</a>
+      <div class="nav-links">
+        <a href="https://github.com/itsaxon/pi-roam-tailscale">GitHub</a>
+        <a href="https://github.com/itsaxon/pi-roam-tailscale/releases/latest">v1.1.0</a>
+        <a href="./llms.txt">llms.txt</a>
+        <button class="lang-btn" id="langToggle" type="button">简体中文</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div class="eyebrow">
+        <span data-lang="en">Official Pi Roam v1.10+ Plugin · Zero Runtime Dependencies</span>
+        <span data-lang="zh">官方 Pi Roam v1.10+ 独立插件 · 零运行时依赖</span>
+      </div>
+
+      <h1 data-lang="en">Self-Host Pi Roam Over Tailscale Without Radius</h1>
+      <h1 data-lang="zh">让 Pi Roam 100% 运行在私有 Tailscale 上，彻底脱离 Radius</h1>
+
+      <p class="lead" data-lang="en">
+        <strong>itsaxon.tailscale</strong> restores <strong>AI agent &amp; This device port forwarding (<code>ForwardCarrier</code>)</strong> when Radius is turned off, adds a <strong>one-switch automatic HTTPS <code>tailscale serve</code></strong> settings screen, and automates MagicDNS host admission &amp; mobile QR sign-in on official <a href="https://github.com/earendil-works/pi">Pi Roam</a>.
+      </p>
+      <p class="lead" data-lang="zh">
+        <strong>itsaxon.tailscale</strong> 补齐了官方 <a href="https://github.com/earendil-works/pi">Pi Roam</a> 关闭 Radius 后唯一缺失的 <strong>AI Agent 与本机端口转发载体（<code>ForwardCarrier</code>）</strong>，提供 <strong><code>Global → Tailscale</code> 一键自动 HTTPS Serve 开关</strong>，并自动放行 MagicDNS 域名与生成手机扫码登录链接。
+      </p>
+
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/itsaxon/pi-roam-tailscale">
+          <span data-lang="en">View on GitHub</span>
+          <span data-lang="zh">查看 GitHub 仓库</span>
+        </a>
+        <a class="btn" href="https://github.com/itsaxon/pi-roam-tailscale/releases/latest">
+          <span data-lang="en">Download v1.1.0</span>
+          <span data-lang="zh">查看 v1.1.0 Release</span>
+        </a>
+        <a class="btn" href="./llms.txt">
+          <span data-lang="en">AI Agent Guide (llms.txt)</span>
+          <span data-lang="zh">AI 智能体索引 (llms.txt)</span>
+        </a>
+      </div>
+
+      <img class="banner" src="./assets/social-preview.jpg" alt="pi-roam-tailscale — Self-host Pi Roam over Tailscale without Radius" width="1280" height="640" />
+    </div>
+
+    <section id="why">
+      <h2 data-lang="en">Why Use This Plugin vs. Manual Public Address?</h2>
+      <h2 data-lang="zh">为什么需要这个插件？（对比手动配置 Public address）</h2>
+
+      <p data-lang="en">
+        Manual <code>tailscale serve</code> + pasting your <code>.ts.net</code> domain into <strong>Global → Public address</strong> only opens the main Pi Roam UI. Without <code>pi.radius</code>, official Pi Roam has <strong>no <code>ForwardCarrier</code></strong> for <code>This device</code> — breaking both the <strong>Port forwards</strong> panel and AI agent <code>pi__ports__forwards__open</code> preview cards.
+      </p>
+      <p data-lang="zh">
+        手动执行 <code>tailscale serve</code> 并在 <strong>Global → Public address</strong> 填域名只能访问 Pi Roam 主页面；一旦关闭 <code>pi.radius</code>，官方原版没有本机 <code>ForwardCarrier</code>，导致 <strong>Port forwards 面板</strong>与 <strong>AI Agent 自动端口预览（<code>pi__ports__forwards__open</code>）</strong>全部不可用。
+      </p>
+
+      <table data-lang="en">
+        <thead>
+          <tr><th>Capability (with <code>pi.radius</code> off)</th><th>Manual Setup</th><th>With <code>itsaxon.tailscale</code></th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>AI Agent Port Forwarding (<code>pi__ports__forwards__*</code>)</strong></td><td>Unavailable without Radius</td><td>Native via <code>tailscale serve</code> &amp; <code>funnel</code></td></tr>
+          <tr><td><strong>This device Port Forwards UI</strong></td><td>Unavailable without Radius</td><td>Private HTTPS (any port) + Funnel (8443 / 10000)</td></tr>
+          <tr><td>Expose Pi Roam over private Tailscale HTTPS</td><td>Manual CLI + manual host entry</td><td>One switch in <code>Global → Tailscale</code> (zero CLI)</td></tr>
+          <tr><td>Self-healing &amp; custom HTTPS port (e.g. 9443)</td><td>Manual reconfiguration</td><td>Automatic background reconciliation + <code>pi.json</code> policy</td></tr>
+        </tbody>
+      </table>
+
+      <table data-lang="zh">
+        <thead>
+          <tr><th>功能（关闭 <code>pi.radius</code> 后）</th><th>手动配置</th><th>安装 <code>itsaxon.tailscale</code></th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>AI Agent 端口转发预览（<code>pi__ports__forwards__*</code>）</strong></td><td>不可用（依赖 Radius）</td><td>原生恢复：基于 <code>tailscale serve</code> / <code>funnel</code></td></tr>
+          <tr><td><strong>本机端口转发面板（Port forwards）</strong></td><td>不可用</td><td>任意端口私有 HTTPS + 8443/10000 公网 Funnel</td></tr>
+          <tr><td>暴露 Pi Roam 私有 Tailscale HTTPS 入口</td><td>手敲 CLI + 手填域名</td><td><code>Global → Tailscale</code> 一键开关（免敲命令行）</td></tr>
+          <tr><td>自定义端口（如 9443）与重启自愈</td><td>需手动维护</td><td>网页端直接改端口 + 后台保活 + <code>pi.json</code> 配置</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="install">
+      <h2 data-lang="en">Install on Official Pi Roam (3 Steps)</h2>
+      <h2 data-lang="zh">在官方原版 Pi Roam 上 3 步安装</h2>
+
+      <h3 data-lang="en">1. Install the plugin (macOS / Linux)</h3>
+      <h3 data-lang="zh">1. 安装插件（macOS / Linux 一行安装）</h3>
+      <pre><code>pi-roam plugin install git:github.com/itsaxon/pi-roam-tailscale</code></pre>
+
+      <h3 data-lang="en">1b. Windows Alpha &amp; all platforms (direct folder install)</h3>
+      <h3 data-lang="zh">1b. Windows Alpha 与全平台通用方式（绕过 Windows 符号链接权限问题）</h3>
+      <pre><code>New-Item -ItemType Directory -Force "$HOME\.config\pi\plugins" | Out-Null
+git clone https://github.com/itsaxon/pi-roam-tailscale.git "$HOME\.config\pi\plugins\pi-roam-tailscale"
+pi-roam apply</code></pre>
+
+      <h3 data-lang="en">2. Disable Radius &amp; flip the Auto-Serve switch</h3>
+      <h3 data-lang="zh">2. 关闭 Radius 并在网页端打开一键开关</h3>
+      <pre><code>pi-roam plugin off pi.radius</code></pre>
+      <p data-lang="en">
+        Open <strong>Global → Tailscale</strong> in Pi Roam and turn <strong>Auto-configure Tailscale Serve</strong> ON. Scan the QR code right on the same page from your phone!
+      </p>
+      <p data-lang="zh">
+        打开 Pi Roam 左侧 <strong>Global → Tailscale</strong>，开启 <strong>自动配置 Tailscale Serve</strong> 开关，同一页面直接手机扫码登录！
+      </p>
+    </section>
+
+    <section id="screenshots">
+      <h2 data-lang="en">Screenshots</h2>
+      <h2 data-lang="zh">实机效果截图</h2>
+      <div class="grid">
+        <div class="card">
+          <strong data-lang="en">Global → Tailscale One-Switch Auto-Serve</strong>
+          <strong data-lang="zh">Global → Tailscale 一键自动 Serve 设置页</strong>
+          <img src="./assets/tailscale-settings.png" alt="Global Tailscale settings screen with Auto-Serve enabled" loading="lazy" />
+        </div>
+        <div class="card">
+          <strong data-lang="en">AI Agent &amp; This Device Port Forwards</strong>
+          <strong data-lang="zh">本机与 AI Agent 端口转发（Serve &amp; Funnel）</strong>
+          <img src="./assets/port-forwards.png" alt="Pi Roam Port forwards panel backed by Tailscale Serve and Funnel" loading="lazy" />
+        </div>
+        <div class="card">
+          <strong data-lang="en">Sign In Another Device via Tailscale HTTPS</strong>
+          <strong data-lang="zh">通过 Tailscale HTTPS 手机扫码登录</strong>
+          <img src="./assets/sign-in-device.png" alt="Sign in another device modal with Tailscale HTTPS QR code" loading="lazy" />
+        </div>
+        <div class="card">
+          <strong data-lang="en">Automatic MagicDNS Host Admission</strong>
+          <strong data-lang="zh">MagicDNS 域名自动放行</strong>
+          <img src="./assets/public-address.png" alt="Public address page showing automatic Tailscale host admission" loading="lazy" />
+        </div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <h2 data-lang="en">Frequently Asked Questions</h2>
+      <h2 data-lang="zh">常见问题（FAQ）</h2>
+
+      <div class="faq-item">
+        <h3 data-lang="en">Why does http://100.x.x.x:8799 return 403 Forbidden?</h3>
+        <h3 data-lang="zh">为什么直接访问 Tailscale IP（http://100.x.x.x:8799）会报 403 Forbidden？</h3>
+        <p data-lang="en">Pi Roam enforces DNS rebinding and HTTPS Origin validation for non-loopback hosts. Enable MagicDNS and HTTPS Certificates in Tailscale Admin Console and use private HTTPS via <code>tailscale serve</code> (handled automatically by this plugin).</p>
+        <p data-lang="zh">Pi Roam 对所有非本机回环请求强制校验 <code>https://</code> Origin 防 DNS Rebinding。在 Tailscale 后台开启 MagicDNS 与 HTTPS Certificates 后，通过本插件自动开启私有 <code>tailscale serve</code> HTTPS 即可解决。</p>
+      </div>
+
+      <div class="faq-item">
+        <h3 data-lang="en">Does this plugin expose Pi Roam to the public internet?</h3>
+        <h3 data-lang="zh">开启自动配置开关会把 Pi Roam 暴露到公网吗？</h3>
+        <p data-lang="en">Never. Auto-Serve strictly uses private <code>tailscale serve</code> (accessible only to devices authenticated in your private tailnet). Public <code>tailscale funnel</code> is only ever used when you explicitly toggle a preview port (<code>8443</code> or <code>10000</code>) to Public inside Port forwards.</p>
+        <p data-lang="zh">绝不会。自动 Serve 严格只使用私有 <code>tailscale serve</code>（仅限已登录的私有 Tailnet 设备访问），绝不为 Pi Roam 主端口开 Funnel。公网 <code>tailscale funnel</code> 仅在你于端口转发页明确把 <code>8443</code> / <code>10000</code> 预览端口设为 Public 时启用。</p>
+      </div>
+
+      <div class="faq-item">
+        <h3 data-lang="en">Does it require modifying official Pi Roam source code?</h3>
+        <h3 data-lang="zh">需要拉取或修改 Pi Roam 官方源码吗？</h3>
+        <p data-lang="en">No. It uses only public <code>@earendil-works/pi-roam/v1*</code> extension APIs with zero runtime dependencies and runs directly on official Pi Roam across macOS, Linux, and Windows.</p>
+        <p data-lang="zh">不需要。本插件仅依赖公开的 <code>@earendil-works/pi-roam/v1*</code> 插件接口，零第三方运行时依赖，装完官方原版 Pi Roam 即可直接加载使用。</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <div>
+      MIT License © 2026 <a href="https://github.com/itsaxon">itsaxon</a> ·
+      <a href="https://github.com/itsaxon/pi-roam-tailscale">GitHub</a> ·
+      <a href="https://github.com/itsaxon/pi-roam-tailscale/discussions">Discussions</a> ·
+      <a href="./llms.txt">llms.txt</a>
+    </div>
+    <div>
+      Ecosystem: <a href="https://github.com/earendil-works/pi">earendil-works/pi</a> ·
+      <a href="https://pi.dev">pi.dev</a> ·
+      <a href="https://tailscale.com/kb/1312/serve">Tailscale Serve</a>
+    </div>
+  </footer>
+
+  <script>
+    const btn = document.getElementById("langToggle");
+    const setZh = (isZh) => {
+      document.body.classList.toggle("zh", isZh);
+      document.documentElement.lang = isZh ? "zh-CN" : "en";
+      btn.textContent = isZh ? "English" : "简体中文";
+    };
+    if (navigator.language && navigator.language.toLowerCase().startsWith("zh")) setZh(true);
+    btn.addEventListener("click", () => setZh(!document.body.classList.contains("zh")));
+  </script>
+</body>
+</html>
